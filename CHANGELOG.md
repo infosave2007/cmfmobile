@@ -1,4 +1,4 @@
-# 1.3.13 — Turbo models, Embryo's tools, faster on phones; Cortiq 0.9.43
+# 1.3.13 — Turbo models, Embryo's tools, faster on phones; Cortiq 0.9.44
 
 - Turbo models (SLM4ALL-v1, SmolLM2-360M and SmolLM2-1.7B in the Turbo
   editions) run as they are meant to: the conversation takes a fixed amount
@@ -8,9 +8,13 @@
 - Faster on Android phones. The app started one thread more than there are
   big cores, and every short job waited for the one without a core; it also
   kept a second copy of 8-bit weights in memory, which made them slower to
-  read. Both are gone. SLM4ALL-v1 writes 58 tokens/s instead of 34 and
-  SmolLM2-360M 36 instead of 25 on a Snapdragon 778G. Long prompts are read
-  in about half the time: 1 024 tokens by SmolLM2-1.7B in 27 s instead of 57.
+  read. Both are gone, and the engine has new kernels for ARM processors. After
+  a prompt of 4 096 tokens SLM4ALL-v1 writes 78 tokens/s and SmolLM2-360M 40
+  on a Snapdragon 778G; a prompt of 1 024 tokens takes SmolLM2-360M 5 s and
+  SmolLM2-1.7B 17 s, which took 12 and 57.
+- Qwen4-35B-A3B (the 26 GB q2tp file) can be used on a phone with 8 GB of
+  memory: about 2 tokens/s on a Snapdragon 778G instead of 0.3, and the first
+  word after 7 s instead of two minutes.
 - Embryo-340M uses its own tools. Asked about the output of a command, it
   calls a calculator (`calc`) or a table counter (`table`) in the middle of
   the answer; the app runs them and the model goes on with the result. The chat shows each call as a line above the
