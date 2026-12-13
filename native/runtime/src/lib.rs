@@ -435,6 +435,16 @@ fn opens_thinking(prompt: &str) -> bool {
     prompt.trim_end().ends_with("<think>")
 }
 
+/// The template can be asked not to reason. For one that cannot, the engine
+/// writes an empty reasoning block into the prompt, and a model that never
+/// reasons (SLM4ALL-v1, LFM2.5 230M) takes it for its finished reply and
+/// answers with nothing.
+fn has_thinking_switch(template: &str) -> bool {
+    ["enable_thinking", "reasoning_effort", "no_think"]
+        .iter()
+        .any(|name| template.contains(name))
+}
+
 fn run_generate_ids(
     handle: *mut c_void,
     input: GenInput,
@@ -529,13 +539,15 @@ fn run_generate_ids(
     let chat = |tokenizer: &cortiq_engine::tokenizer::Tokenizer,
                 history: &[(String, String)],
                 rendered: &mut Option<String>| {
-        let text = tokenizer.render_chat_opts(history, thinking);
+        let switch = tokenizer.chat_template.as_deref().is_none_or(has_thinking_switch);
+        let asked = thinking.filter(|_| switch);
+        let text = tokenizer.render_chat_opts(history, asked);
         let opens = text.as_deref().is_some_and(opens_thinking);
-        // Such a template has no switch of its own: asked not to think, the
-        // block is closed empty, as templates with a switch write it.
+        // Asked not to think, a block that is still open is closed empty, as
+        // templates with a switch write it.
         let closed = opens && thinking == Some(false);
         opened.store(opens && !closed, std::sync::atomic::Ordering::Relaxed);
-        let mut ids = tokenizer.apply_chat_template_opts(history, thinking);
+        let mut ids = tokenizer.apply_chat_template_opts(history, asked);
         if closed {
             ids.extend(tokenizer.encode(CLOSED_THINKING));
         }
@@ -971,6 +983,13 @@ mod tests {
         assert!(!opens_thinking("<|im_start|>assistant\n"));
         assert!(!opens_thinking("<think>\n\n</think>\n\n"));
         assert!(!opens_thinking("what does <think> mean?<|im_start|>assistant\n"));
+    }
+
+    #[test]
+    fn only_a_template_with_a_switch_is_asked_not_to_think() {
+        assert!(has_thinking_switch("{% if enable_thinking is false %}<think>\n\n</think>{% endif %}"));
+        assert!(has_thinking_switch("{{ reasoning_effort }}"));
+        assert!(!has_thinking_switch("{{ '<think>' + thinking + '</think>' }}<|im_start|>assistant\n"));
     }
 }
 

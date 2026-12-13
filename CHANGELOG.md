@@ -22,6 +22,8 @@
   (often in English) for the answer and folded it away only at the end. Now
   the bubble says "Thinking…" from the first word.
 - "Disable thinking" works for such models too: LFM2.5 2.6B answers at once.
+- "Disable thinking" no longer silences models that never reason. With the
+  switch on, SLM4ALL-v1 and LFM2.5 230M answered with nothing.
 - Formulas in a reply are written out: `$17 \times 20 = 340$` reads
   17 × 20 = 340.
 - The clock and the battery at the top of the screen are visible on the light
