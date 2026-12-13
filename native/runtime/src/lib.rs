@@ -107,6 +107,12 @@ struct Ctx {
     router: Option<LookupRouter>,
     /// The decision of the last generate as JSON (`cortiq_last_route`).
     last_route: Mutex<String>,
+    /// Set for a file whose router can hand a request to a task (mobile).
+    tasks: Option<agent::TaskRouter>,
+    /// Sticky `builtin_tools`: `calc` and `table` calls are answered here.
+    builtin_tools: std::sync::atomic::AtomicBool,
+    /// What the built-in tools did in the last generate (`cortiq_last_tools`).
+    last_tools: Mutex<String>,
 }
 
 thread_local! {
@@ -190,6 +196,18 @@ pub extern "C" fn cortiq_load(path: *const c_char) -> *mut c_void {
                 return std::ptr::null_mut();
             }
         };
+        // A file with lookup records keeps the upstream routing.
+        let tasks = match &router {
+            Some(_) => Ok(None),
+            None => agent::TaskRouter::open(&model, &pipeline.cancel),
+        };
+        let tasks = match tasks {
+            Ok(t) => t,
+            Err(e) => {
+                set_error(&format!("tasks: {e}"));
+                return std::ptr::null_mut();
+            }
+        };
         Box::into_raw(Box::new(Ctx {
             model,
             cancel: pipeline.cancel.clone(),
@@ -197,6 +215,9 @@ pub extern "C" fn cortiq_load(path: *const c_char) -> *mut c_void {
             enable_thinking: Mutex::new(None),
             router,
             last_route: Mutex::new("{}".to_string()),
+            tasks,
+            builtin_tools: std::sync::atomic::AtomicBool::new(false),
+            last_tools: Mutex::new("{}".to_string()),
         })) as *mut c_void
     });
     result.unwrap_or_else(|_| {
@@ -270,23 +291,29 @@ pub extern "C" fn cortiq_cancel(handle: *mut c_void) {
 /// load. The returned pointer is a process-lifetime C string.
 #[unsafe(no_mangle)]
 pub extern "C" fn cortiq_execution_info() -> *const c_char {
-    use std::sync::OnceLock;
-    static INFO: OnceLock<std::ffi::CString> = OnceLock::new();
-    INFO.get_or_init(|| {
+    // One string per thread count: an answer kept from before
+    // `cortiq_set_threads` named the size of a pool that was never built.
+    static INFO: std::sync::Mutex<Vec<(usize, std::ffi::CString)>> = std::sync::Mutex::new(Vec::new());
+    let threads = cortiq_engine::pool::Pool::effective_threads().max(1);
+    let mut seen = INFO.lock().unwrap_or_else(|e| e.into_inner());
+    if !seen.iter().any(|(n, _)| *n == threads) {
         #[cfg(target_arch = "aarch64")]
         let simd = "neon";
         #[cfg(target_arch = "x86_64")]
         let simd = "avx2";
         #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
         let simd = "none";
-        let threads = cortiq_engine::pool::Pool::effective_threads().max(1);
         let gpu = cortiq_engine::gpu::backend_available();
-        std::ffi::CString::new(format!(
+        let info = std::ffi::CString::new(format!(
             "{{\"simd\":\"{simd}\",\"threads\":{threads},\"gpu_backend\":{gpu}}}"
         ))
-        .expect("no interior NUL")
-    })
-    .as_ptr()
+        .expect("no interior NUL");
+        seen.push((threads, info));
+    }
+    // The bytes stay where they are when the list grows.
+    seen.iter()
+        .find(|(n, _)| *n == threads)
+        .map_or(std::ptr::null(), |(_, info)| info.as_ptr())
 }
 
 /// Release the handle. NULL is a no-op. Do not use the handle afterwards.
@@ -442,29 +469,62 @@ fn run_generate_ids(
             self.0
         }
     }
-    let user = UserPtr(user);
-    let on_token: Option<cortiq_engine::TokenCallback> = cb.map(|f| {
-        Box::new(move |piece: &str| -> bool {
-            match CString::new(piece.replace('\0', " ")) {
-                Ok(c) => f(c.as_ptr(), user.get()),
-                Err(_) => true,
-            }
-        }) as cortiq_engine::TokenCallback
-    });
+    // One callback a generation: an answer with built-in tools has several.
+    let stopped = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let on_token = || -> Option<cortiq_engine::TokenCallback> {
+        let (user, stopped) = (UserPtr(user), stopped.clone());
+        cb.map(|f| {
+            Box::new(move |piece: &str| -> bool {
+                let go = match CString::new(piece.replace('\0', " ")) {
+                    Ok(c) => f(c.as_ptr(), user.get()),
+                    Err(_) => true,
+                };
+                if !go {
+                    stopped.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+                go
+            }) as cortiq_engine::TokenCallback
+        })
+    };
     let thinking = match ctx.enable_thinking.lock() {
         Ok(g) => *g,
         Err(_) => None,
     };
+    // What the router reads: the conversation, or the one turn of a raw prompt.
+    let request = match (&ctx.tasks, &input) {
+        (None, _) => None,
+        (_, GenInput::Raw(prompt)) => agent::Request::of_prompt(prompt),
+        (_, GenInput::Chat(prompt)) => Some(agent::Request {
+            system: None,
+            user: prompt.clone(),
+            frame: router::chat_frame(&pipeline.tokenizer),
+        }),
+        (_, GenInput::History(history)) => {
+            agent::Request::of_history(history, router::chat_frame(&pipeline.tokenizer))
+        }
+    };
+    let tools_on = ctx
+        .builtin_tools
+        .load(std::sync::atomic::Ordering::Relaxed);
+    // The prompt as text: the built-in tools read the turns in it.
+    let mut rendered: Option<String> = None;
     let ids = match input {
         GenInput::Chat(prompt) => {
             let history = vec![("user".to_string(), prompt)];
+            if tools_on {
+                rendered = pipeline.tokenizer.render_chat_opts(&history, thinking);
+            }
             pipeline
                 .tokenizer
                 .apply_chat_template_opts(&history, thinking)
         }
-        GenInput::Raw(prompt) => pipeline
-            .tokenizer
-            .with_bos(pipeline.tokenizer.encode(&prompt)),
+        GenInput::Raw(prompt) => {
+            let ids = pipeline
+                .tokenizer
+                .with_bos(pipeline.tokenizer.encode(&prompt));
+            rendered = tools_on.then_some(prompt);
+            ids
+        }
         GenInput::History(mut history) => {
             // `sampling.history_turns`: the network sees only the last turns,
             // the router above has seen them all.
@@ -479,16 +539,22 @@ fn run_generate_ids(
                     keep
                 });
             }
+            if tools_on {
+                rendered = pipeline.tokenizer.render_chat_opts(&history, thinking);
+            }
             pipeline
                 .tokenizer
                 .apply_chat_template_opts(&history, thinking)
         }
     };
+    if let Ok(mut g) = ctx.last_tools.lock() {
+        *g = "{}".to_string();
+    }
     // A configured peer routes the whole generation through the layer
     // split. Same ids, same callback, same result shape — the caller
     // cannot tell except by the speed and the model it can now run.
     if peer_configured() {
-        return match generate_over_peer(ctx, &mut pipeline, &ids, max_tokens as usize, on_token) {
+        return match generate_over_peer(ctx, &mut pipeline, &ids, max_tokens as usize, on_token()) {
             Ok(n) => n,
             Err(e) => {
                 set_error(&format!("peer generate: {e}"));
@@ -496,12 +562,77 @@ fn run_generate_ids(
             }
         };
     }
-    match pipeline.generate_from_ids(&ids, max_tokens as usize, None, on_token) {
-        Ok(res) => res.tokens_generated as i32,
+    // The router's pick: a task answers on its own lane, the core here, from
+    // the layers the router has already run.
+    let mut task = None;
+    if let (Some(tasks), Some(request)) = (&ctx.tasks, &request) {
+        let (decision, prefix) = tasks.decide(&ctx.model, request);
+        if let Some(p) = &prefix {
+            pipeline.adopt_probe_prefix(p, &ids);
+        }
+        if let Ok(mut g) = ctx.last_route.lock() {
+            *g = decision.summary_json().to_string();
+        }
+        task = decision.skill().map(|id| id.to_string());
+    }
+    let answer = match (&task, &ctx.tasks) {
+        (Some(id), Some(tasks)) => {
+            let sampler = pipeline.sampler_config.clone();
+            tasks.on_lane(&ctx.model, id, &sampler, |lane| {
+                lane.generate_from_ids(&ids, max_tokens as usize, None, on_token())
+                    .map_err(|e| e.to_string())
+            })
+        }
+        _ => pipeline
+            .generate_from_ids(&ids, max_tokens as usize, None, on_token())
+            .map_err(|e| e.to_string()),
+    };
+    let answered = answer.and_then(|res| {
+        let Some(prompt) = rendered else {
+            return Ok(res.tokens_generated);
+        };
+        // As `cortiq serve` does it: the core goes on from the tool turns.
+        let (text, more, done) = agent::rounds(
+            prompt,
+            res.text,
+            &stopped,
+            &mut |shown| on_token().is_none_or(|mut f| f(shown)),
+            &mut |next| {
+                let ids = pipeline.tokenizer.with_bos(pipeline.tokenizer.encode(next));
+                pipeline
+                    .generate_from_ids(&ids, max_tokens as usize, None, on_token())
+                    .map(|r| (r.text, r.tokens_generated))
+                    .map_err(|e| e.to_string())
+            },
+        )?;
+        if let Ok(mut g) = ctx.last_tools.lock() {
+            *g = done.json(&text);
+        }
+        Ok(res.tokens_generated + more)
+    });
+    match answered {
+        Ok(n) => n as i32,
         Err(e) => {
             set_error(&format!("generate: {e}"));
             -1
         }
+    }
+}
+
+/// What the built-in tools did during the last generate on this handle
+/// (`builtin_tools` in `cortiq_set_options`), as JSON: `calls` (`name`,
+/// `arguments`, `result`), `transcript` (the turns between the prompt and the
+/// last answer, as the model read them) and `text`, the last answer alone.
+/// `{}` when no tool ran. Valid until the next JSON getter on this thread.
+#[unsafe(no_mangle)]
+pub extern "C" fn cortiq_last_tools(handle: *mut c_void) -> *const c_char {
+    if handle.is_null() {
+        return set_last_json("{}");
+    }
+    let ctx = unsafe { &*(handle as *const Ctx) };
+    match ctx.last_tools.lock() {
+        Ok(g) => set_last_json(&g),
+        Err(_) => set_last_json("{}"),
     }
 }
 
@@ -510,7 +641,8 @@ fn run_generate_ids(
 /// repetition_penalty, min_p, seed, greedy (true = argmax: temperature
 /// pinned to 0), enable_thinking (false makes reasoning models —
 /// Qwen3/3.5 — answer directly with no `<think>` block; true re-enables it;
-/// absent/null keeps the current value). Applies to every subsequent generate
+/// absent/null keeps the current value), builtin_tools (true = the runtime
+/// answers the model's `calc` and `table` calls and lets it go on). Applies to every subsequent generate
 /// on this handle. Returns 0, or −1 (`cortiq_last_error`).
 #[unsafe(no_mangle)]
 pub extern "C" fn cortiq_set_options(handle: *mut c_void, options_json: *const c_char) -> i32 {
@@ -539,6 +671,7 @@ pub extern "C" fn cortiq_set_options(handle: *mut c_void, options_json: *const c
             // JSON `null` into the outer `None`); `true`/`false` pins it. To go
             // back to the template default, reload the handle.
             enable_thinking: Option<Option<bool>>,
+            builtin_tools: Option<bool>,
         }
         let opts: Opts = match serde_json::from_str(json) {
             Ok(o) => o,
@@ -599,6 +732,10 @@ pub extern "C" fn cortiq_set_options(handle: *mut c_void, options_json: *const c
             && let Ok(mut g) = ctx.enable_thinking.lock()
         {
             *g = v;
+        }
+        if let Some(v) = opts.builtin_tools {
+            ctx.builtin_tools
+                .store(v, std::sync::atomic::Ordering::Relaxed);
         }
         0
     }))
@@ -1095,6 +1232,7 @@ pub extern "C" fn cortiq_peer_stats() -> *const c_char {
     set_last_json(&json)
 }
 
+mod agent;
 mod decision;
 mod npu;
 mod transcribe;

@@ -229,7 +229,7 @@
       }
     }
   },
-  "settingsThreadsHint": "Auto sizes the pool to the big-core cluster the engine pins its workers to; more threads than that only add wait time. Applied on next model load.",
+  "settingsThreadsHint": "How many threads compute. Auto takes the big cores, one thread each; more threads than that only wait for each other. Applied on next model load.",
   "settingsUseGpu": "Use GPU (Vulkan/Metal)",
   "settingsUseGpuHint": "Use the device GPU for chat models (applies on next load). The first run may take several minutes to compile and cache shaders. CMF Decision currently uses the CPU on phones.",
   "settingsUseGpuNeedsBackend": "Needs a runtime built with the Vulkan/Metal backend — see native/TUNING.md.",
@@ -245,6 +245,8 @@
   "@settingsNpuUnavailable": {"placeholders": {"error": {"type": "String"}}},
   "settingsDisableThinking": "Disable thinking",
   "settingsDisableThinkingHint": "Reasoning models (Qwen3/3.5) answer directly, with no <think> step",
+  "settingsModelSampling": "Model's own sampling",
+  "settingsModelSamplingHint": "A file that recommends a temperature is run with it; the sliders above are for the others",
   "settingsEngineSection": "Engine",
   "settingsEngineFlags": "Engine flags (advanced)",
   "settingsEngineFlagsHint": "One CMF_KEY=value per line, passed to the runtime on model load. Empty = defaults.",
@@ -501,5 +503,8 @@
   "chatReasoning": "Reasoning",
   "chatThinking": "Thinking…",
   "@chatReasoning": {"description": "Collapsible section holding a model's reasoning (text before </think>) above its answer."},
-  "@chatThinking": {"description": "Shown while a reasoning model is still thinking and has not started its answer."}
+  "@chatThinking": {"description": "Shown while a reasoning model is still thinking and has not started its answer."},
+  "statsFirstToken": "first token {seconds} s",
+  "@statsFirstToken": {"placeholders": {"seconds": {"type": "String"}}},
+  "toolNotRun": "The model asks for this tool; the app does not run it."
 }

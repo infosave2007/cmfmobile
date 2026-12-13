@@ -5,7 +5,10 @@ import 'dart:typed_data' show BytesBuilder;
 
 import 'package:network_info_plus/network_info_plus.dart';
 
+import '../../core/util/reasoning.dart';
+import '../../core/util/tool_steps.dart';
 import '../models/chat.dart';
+import '../models/local_model.dart';
 import '../models/server.dart';
 import 'inference/inference_engine.dart';
 
@@ -485,13 +488,16 @@ class CmfServer {
         if (role == null) {
           throw const _ApiException(
             400,
-            'Message role must be system, user, or assistant',
+            'Message role must be system, user, assistant, or tool',
             param: 'messages.role',
             code: 'invalid_role',
           );
         }
         final content = m['content'];
+        final calls = m['tool_calls'];
         final text = switch (content) {
+          // An assistant turn that only called tools has no content.
+          null when role == ChatRole.assistant && calls is List => '',
           String value => value,
           List parts =>
             parts
@@ -511,7 +517,16 @@ class CmfServer {
             code: 'invalid_content',
           );
         }
-        messages.add(ChatMessage(role: role, content: text));
+        messages.add(
+          ChatMessage(
+            role: role,
+            content: _toolTurn(role, text, calls, model),
+          ),
+        );
+      }
+      final tools = body['tools'];
+      if (tools is List && tools.isNotEmpty && (model.meta?.isEmbryo ?? false)) {
+        _offerTools(messages, tools);
       }
     } else {
       final prompt = body['prompt'];
@@ -609,12 +624,28 @@ class CmfServer {
         code: 'task_not_found',
       );
     }
+    final builtinTools = body['builtin_tools'];
+    if (builtinTools != null && builtinTools is! bool) {
+      throw const _ApiException(
+        400,
+        '"builtin_tools" must be a boolean',
+        param: 'builtin_tools',
+        code: 'invalid_type',
+      );
+    }
+    // What the request leaves open is the file's to say, then the app's.
+    final recommended = model.meta?.sampling ?? const <String, double>{};
     final request = GenerationRequest(
       messages: messages,
-      temperature: (temperature as num?)?.toDouble() ?? 0.7,
-      topP: (topP as num?)?.toDouble() ?? 0.95,
+      temperature:
+          (temperature as num?)?.toDouble() ??
+          recommended['temperature'] ??
+          0.7,
+      topP: (topP as num?)?.toDouble() ?? recommended['top_p'] ?? 0.95,
       maxTokens: maxTokens as int? ?? 1024,
       task: task == 'general' ? null : task,
+      raw: !chatMode,
+      builtinTools: builtinTools as bool? ?? false,
     );
     final stream = streamValue as bool? ?? false;
     final id = 'cmf-${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}';
@@ -762,8 +793,105 @@ class CmfServer {
       finishReason: 'stop',
       taskUsed: s.taskUsed,
       recordId: s.recordId,
+      firstTokenMs: s.firstTokenMs,
+      route: s.route,
+      tools: s.tools,
     );
   }
+
+  /// A turn of a tool conversation as Embryo reads it: its template prints
+  /// the content as it is, so the call and response tags go in here. Other
+  /// models get the text unchanged; their templates have tags of their own.
+  static String _toolTurn(
+    ChatRole role,
+    String text,
+    Object? calls,
+    LocalModel model,
+  ) {
+    if (!(model.meta?.isEmbryo ?? false)) return text;
+    if (role == ChatRole.tool) {
+      return '<tool_response>\n$text\n</tool_response>';
+    }
+    if (role != ChatRole.assistant || calls is! List || calls.isEmpty) {
+      return text;
+    }
+    final written = [
+      if (text.isNotEmpty) text,
+      for (final call in calls.whereType<Map>())
+        if (call['function'] case final Map function)
+          '<tool_call>${toolJson({
+            'name': function['name'],
+            'arguments': _arguments(function['arguments']),
+          })}</tool_call>',
+    ];
+    return written.join('\n');
+  }
+
+  static Object? _arguments(Object? raw) {
+    if (raw is! String) return raw ?? const <String, dynamic>{};
+    try {
+      return jsonDecode(raw);
+    } catch (_) {
+      return raw;
+    }
+  }
+
+  /// Puts the request's `tools` into the leading system turn, in the format
+  /// the model was trained on (the router reads that turn too).
+  static void _offerTools(List<ChatMessage> messages, List<dynamic> tools) {
+    final functions = [
+      for (final tool in tools.whereType<Map<String, dynamic>>())
+        if (tool['function'] case final Map<String, dynamic> function) function,
+    ];
+    if (functions.isEmpty) return;
+    final hasSystem =
+        messages.isNotEmpty && messages.first.role == ChatRole.system;
+    final turn = toolSystemTurn(
+      functions,
+      system: hasSystem ? messages.first.content : '',
+    );
+    final message = ChatMessage(role: ChatRole.system, content: turn);
+    if (hasSystem) {
+      messages[0] = message;
+    } else {
+      messages.insert(0, message);
+    }
+  }
+
+  /// The reply of a chat request: the answer, the reasoning apart, and the
+  /// calls left to the client as OpenAI `tool_calls`.
+  static Map<String, dynamic> _chatMessage(String id, String reply) {
+    final parts = splitReasoning(reply);
+    final tools = splitTools(parts.answer);
+    final calls = tools.steps.where((s) => s.result == null).toList();
+    return {
+      'role': 'assistant',
+      'content': tools.text.isEmpty && calls.isNotEmpty ? null : tools.text,
+      if (parts.reasoning != null) 'reasoning_content': parts.reasoning,
+      if (calls.isNotEmpty)
+        'tool_calls': [
+          for (final (i, call) in calls.indexed)
+            {
+              'id': 'call_${id}_$i',
+              'type': 'function',
+              'function': {
+                'name': call.name,
+                'arguments': jsonEncode(call.arguments),
+              },
+            },
+        ],
+    };
+  }
+
+  /// The route and the tools of a reply, named as `cortiq serve` names them.
+  static Map<String, dynamic> _cortiqFields(GenerationStats s) => {
+    if (s.route != null) 'x_cortiq_route': s.route,
+    if (s.tools != null)
+      'x_cortiq_tools': {
+        'calls': s.tools!['calls'],
+        'transcript': s.tools!['transcript'],
+      },
+  };
 
   Future<(int, int)> _fullResponse(
     HttpRequest req,
@@ -778,6 +906,10 @@ class CmfServer {
       buffer.write(delta);
     });
     _recordUsage(s);
+    final message = _chatMessage(id, buffer.toString());
+    // With built-in tools the stream holds every turn; the text of the
+    // response is the last one, the rest is `x_cortiq_tools.transcript`.
+    final text = s.tools?['text'] as String? ?? buffer.toString();
     await _json(req, 200, {
       'id': id,
       'object': chatMode ? 'chat.completion' : 'text_completion',
@@ -786,11 +918,10 @@ class CmfServer {
       'choices': [
         {
           'index': 0,
-          if (chatMode)
-            'message': {'role': 'assistant', 'content': buffer.toString()}
-          else
-            'text': buffer.toString(),
-          'finish_reason': _finishReason(s, request),
+          if (chatMode) 'message': message else 'text': text,
+          'finish_reason': chatMode && message.containsKey('tool_calls')
+              ? 'tool_calls'
+              : _finishReason(s, request),
         },
       ],
       'usage': {
@@ -798,6 +929,7 @@ class CmfServer {
         'completion_tokens': s.completionTokens,
         'total_tokens': s.totalTokens,
       },
+      ..._cortiqFields(s),
       'cortiq': {
         'task_used': s.taskUsed ?? 'general',
         'execution_mode': 'Mobile { engine: ${engine.name} }',

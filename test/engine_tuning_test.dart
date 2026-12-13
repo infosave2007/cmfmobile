@@ -51,7 +51,8 @@ CMF_BROKEN
 
     test('pushes the explicit thread count and the flags to the environment',
         () {
-      expect(EngineTuning.apply(threads: 3, flags: 'CMF_REPACK=1'), 3);
+      // Four threads compute: three workers and the thread that asks.
+      expect(EngineTuning.apply(threads: 4, flags: 'CMF_REPACK=1'), 3);
       expect(env('CMF_THREADS'), '3');
       expect(env('CMF_REPACK'), '1');
     });
@@ -60,7 +61,7 @@ CMF_BROKEN
       EngineTuning.apply(threads: 3, flags: 'CMF_REPACK=1\nCMF_MLOCK=1');
       EngineTuning.apply(threads: 5, flags: 'CMF_MLOCK=1');
 
-      expect(env('CMF_THREADS'), '5');
+      expect(env('CMF_THREADS'), '4');
       expect(env('CMF_MLOCK'), '1');
       expect(env('CMF_REPACK'), isNull,
           reason: 'a flag the user removed must not survive the reload');
@@ -68,12 +69,30 @@ CMF_BROKEN
 
     test('auto on a flat topology hands the pool back to the engine', () {
       EngineTuning.apply(threads: 4);
-      expect(env('CMF_THREADS'), '4');
+      expect(env('CMF_THREADS'), '3');
 
       // The test host has no Android sysfs, so auto cannot detect a big
       // cluster — the stale explicit value has to go.
       expect(EngineTuning.apply(threads: 0), isNull);
       expect(env('CMF_THREADS'), isNull);
+    });
+  });
+
+  group('workersFor', () {
+    test('leaves room for the calling thread', () {
+      expect(EngineTuning.workersFor(0, bigCores: 4), 3);
+      expect(EngineTuning.workersFor(0, bigCores: 6), 5);
+      expect(EngineTuning.workersFor(5, bigCores: 4), 4);
+    });
+
+    test('two threads or fewer go through: an explicit 1 means serial', () {
+      expect(EngineTuning.workersFor(0, bigCores: 2), 2);
+      expect(EngineTuning.workersFor(2), 2);
+      expect(EngineTuning.workersFor(1), 1);
+    });
+
+    test('an unknown topology is the engine\'s to decide', () {
+      expect(EngineTuning.workersFor(0, bigCores: 0), 0);
     });
   });
 

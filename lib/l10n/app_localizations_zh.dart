@@ -455,7 +455,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsThreadsHint =>
-      '“自动”会按引擎绑定工作线程的大核簇来设定线程数；超出部分只会增加等待。下次加载模型时生效。';
+      '参与计算的线程数。自动模式占用大核，每核一个线程；更多线程只会互相等待。下次加载模型时生效。';
 
   @override
   String get settingsUseGpu => '使用 GPU (Vulkan/Metal)';
@@ -503,6 +503,12 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get settingsDisableThinkingHint =>
       '推理模型（Qwen3/3.5）直接作答，不输出 <think> 步骤';
+
+  @override
+  String get settingsModelSampling => '使用模型自带的采样设置';
+
+  @override
+  String get settingsModelSamplingHint => '文件推荐了温度时按推荐值运行；上面的滑块用于其他模型';
 
   @override
   String get settingsEngineSection => '引擎';
@@ -1021,4 +1027,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatThinking => '思考中…';
+
+  @override
+  String statsFirstToken(String seconds) {
+    return '首个 token $seconds 秒';
+  }
+
+  @override
+  String get toolNotRun => '模型请求此工具，应用不会执行它。';
 }

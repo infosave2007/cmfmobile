@@ -18,6 +18,22 @@ import 'package:ffi/ffi.dart';
 /// join on a barrier per layer, the extra workers only add a second wait
 /// round. So the app sizes the pool to the big cluster itself.
 ///
+/// The count the engine takes is of *workers*: the thread that asks for a
+/// token computes next to them. Its own choice on a phone, one worker a big
+/// core, therefore leaves five threads on four cores, and every one of a
+/// token's ~150 short jobs waits for the one that lost its core. Measured in
+/// the app on a Snapdragon 778G (4 + 4 cores): SmolLM2-360M q4tp writes 36.1
+/// tok/s with three workers and 24.8 with four, and the first token of 512
+/// comes after 5.5 s instead of 6.4; SLM4ALL-135M 57.6 instead of 34.1. A
+/// thread count in this app is the number of threads that compute, the
+/// caller included ([workersFor] turns it into the engine's).
+///
+/// `CMF_REPACK=0` goes with it on Android, unless the engine flags say
+/// otherwise. There the engine keeps a second, interleaved copy of every 8-bit
+/// matrix in anonymous memory, and on the phone the copy costs twice: a
+/// SmolLM2-1.7B q8_2f takes 4.0 GB of RAM instead of 2.3 and writes 5.5 tok/s
+/// instead of 7.1 (360M: 1.08 GB and 25 tok/s against 0.64 and 30).
+///
 /// Environment writes go through libc `setenv` — Dart's own
 /// `Platform.environment` is a read-only snapshot, but the engine and the
 /// Dart VM share one bionic/libSystem instance, so the variable is visible
@@ -54,6 +70,17 @@ abstract final class EngineTuning {
     return bigCoreCount ?? math.max(1, Platform.numberOfProcessors - 1);
   }
 
+  /// The engine's worker count for a settings value where 0 means "auto":
+  /// one less than the threads that should compute, because the calling
+  /// thread is one of them. 0 = let the engine decide (no big cluster known).
+  ///
+  /// Two threads or fewer go through unchanged: the engine reads an explicit
+  /// 1 as "serial", so one worker next to the caller cannot be asked for.
+  static int workersFor(int setting, {int? bigCores}) {
+    final threads = setting > 0 ? setting : (bigCores ?? bigCoreCount ?? 0);
+    return threads > 2 ? threads - 1 : threads;
+  }
+
   /// Variables this class set for the previous load, so that a knob the user
   /// removed — or a thread count switched back to auto — is cleared instead
   /// of lingering in the environment for the rest of the process.
@@ -69,12 +96,10 @@ abstract final class EngineTuning {
     final wanted = parseFlags(flags);
     // An explicit setting wins; on auto we only override the engine when the
     // cores are actually asymmetric — its own default is no worse otherwise.
-    final pool = threads == null
-        ? null
-        : threads > 0
-            ? threads
-            : bigCoreCount;
+    final workers = threads == null ? 0 : workersFor(threads);
+    final pool = workers > 0 ? workers : null;
     if (pool != null && pool >= 2) wanted['CMF_THREADS'] = '$pool';
+    if (Platform.isAndroid) wanted.putIfAbsent('CMF_REPACK', () => '0');
 
     for (final stale in _applied.difference(wanted.keys.toSet())) {
       _unsetenv(stale);

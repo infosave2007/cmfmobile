@@ -115,6 +115,15 @@ class SettingsScreen extends ConsumerWidget {
               onChanged: (v) =>
                   notifier.updateSettings((s) => s.copyWith(topP: v)),
             ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(l.settingsModelSampling),
+              subtitle: Text(l.settingsModelSamplingHint,
+                  style: const TextStyle(fontSize: 11)),
+              value: settings.modelSampling,
+              onChanged: (v) =>
+                  notifier.updateSettings((s) => s.copyWith(modelSampling: v)),
+            ),
             _SliderTile(
               label: l.settingsMaxTokens,
               value: settings.maxTokens.toDouble(),

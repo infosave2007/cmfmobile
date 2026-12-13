@@ -16,6 +16,7 @@ class SettingsRepository {
   static const _kEngineFlags = 'engineFlags';
   static const _kSchema = 'settingsSchema';
   static const _kDisableThinking = 'disableThinking';
+  static const _kModelSampling = 'modelSampling';
   static const _kServerPort = 'serverPort';
   static const _kServerAuth = 'serverAuthEnabled';
   static const _kServerToken = 'serverToken';
@@ -51,6 +52,7 @@ class SettingsRepository {
       threads: p.getInt(_kThreads) ?? 0,
       engineFlags: p.getString(_kEngineFlags) ?? '',
       disableThinking: p.getBool(_kDisableThinking) ?? false,
+      modelSampling: p.getBool(_kModelSampling) ?? true,
       serverPort: p.getInt(_kServerPort) ?? 8080,
       serverAuthEnabled: p.getBool(_kServerAuth) ?? false,
       serverToken: token,
@@ -84,6 +86,7 @@ class SettingsRepository {
     await p.setInt(_kThreads, s.threads);
     await p.setString(_kEngineFlags, s.engineFlags);
     await p.setBool(_kDisableThinking, s.disableThinking);
+    await p.setBool(_kModelSampling, s.modelSampling);
     await p.setInt(_kServerPort, s.serverPort);
     await p.setBool(_kServerAuth, s.serverAuthEnabled);
     await p.setString(_kServerToken, s.serverToken);

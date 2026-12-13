@@ -75,6 +75,13 @@ android {
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-dev"
         }
+        // Flutter makes `profile` out of `debug` before the suffix above is
+        // set, so without this a profile build (tool/bench) would carry the
+        // store app's name and could only replace it.
+        getByName("profile") {
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+        }
         release {
             // No applicationIdSuffix here, ever: Play rejects the bundle with
             // "APK has the wrong package name", and the workflow's rerun

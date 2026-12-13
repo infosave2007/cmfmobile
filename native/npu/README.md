@@ -1,7 +1,7 @@
 # NPU module (prebuilt)
 
 `prebuilt/arm64-v8a` holds the two halves of Cortiq's Hexagon module, built
-from infosave2007/cmf `crates/cortiq-engine/npu/hvx` at tag `v0.9.4` (the
+from infosave2007/cmf `crates/cortiq-engine/npu/hvx` at tag `v0.9.42` (the
 module's source is unchanged there since commit `65742ae3`, where these were built):
 
 | file | runs on | size |

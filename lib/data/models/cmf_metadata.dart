@@ -21,6 +21,8 @@ class CmfMetadata {
     required this.requiredFeatures,
     this.skills = const [],
     this.companion = false,
+    this.fixedRows = 0,
+    this.sampling = const {},
   });
 
   final int version;
@@ -53,6 +55,17 @@ class CmfMetadata {
   /// `cmfPathIsCompanion` / `cmfHeaderIsCompanion`).
   final bool companion;
 
+  /// Rows per layer a Turbo file keeps on the CPU, however long the chat
+  /// gets (`o1_host` in the header: window + sinks + shared + own, 1 284 in
+  /// the published ones), or 0 for a model whose K/V grows with the text.
+  /// A GPU runs the same file with the whole K/V.
+  final int fixedRows;
+
+  /// The sampling the file recommends (`provenance.sampling`: temperature,
+  /// top_p, …), empty when it leaves the choice to the app. Embryo was
+  /// trained and measured at temperature 0 and says so.
+  final Map<String, double> sampling;
+
   /// Envelope feature bit 6, `SKILL_FILE` (CMF_V2_SPEC §9.1): the file is a
   /// standalone skill. A writer raises it for any `base_dir_hash` record, so
   /// on a well-formed file it agrees with [skills]; both are checked so a
@@ -74,6 +87,13 @@ class CmfMetadata {
   /// skill, or another companion file (MTP head, draft sidecar, projector).
   /// It is listed, but never offered as Chat or Decisions.
   bool get isAddon => isSkill || (!isDecision && companion);
+
+  /// Embryo, trained as the command core of an agent: it writes the calls of
+  /// `calc` and `table` by itself and leaves the arithmetic to the runtime.
+  /// It picks the tool in the short `<think>` block before the call, so that
+  /// block is not the one "Disable thinking" is about: closed beforehand, the
+  /// model asked a terminal for a sum it otherwise gets right.
+  bool get isEmbryo => archName == 'cortiq_embryo';
 
   /// A Whisper speech-to-text file (`arch_name` "whisper"): an encoder /
   /// decoder over audio, run through the runtime's speech ABI, not the chat
@@ -102,6 +122,8 @@ class CmfMetadata {
         'requiredFeatures': requiredFeatures,
         'skills': skills,
         'companion': companion,
+        'fixedRows': fixedRows,
+        'sampling': sampling,
       };
 
   factory CmfMetadata.fromJson(Map<String, dynamic> json) => CmfMetadata(
@@ -123,5 +145,10 @@ class CmfMetadata {
         requiredFeatures: json['requiredFeatures'] as int? ?? 1,
         skills: (json['skills'] as List?)?.cast<String>() ?? const [],
         companion: json['companion'] as bool? ?? false,
+        fixedRows: json['fixedRows'] as int? ?? 0,
+        sampling: {
+          for (final e in (json['sampling'] as Map? ?? const {}).entries)
+            if (e.value is num) '${e.key}': (e.value as num).toDouble(),
+        },
       );
 }

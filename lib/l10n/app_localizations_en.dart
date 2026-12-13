@@ -473,7 +473,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsThreadsHint =>
-      'Auto sizes the pool to the big-core cluster the engine pins its workers to; more threads than that only add wait time. Applied on next model load.';
+      'How many threads compute. Auto takes the big cores, one thread each; more threads than that only wait for each other. Applied on next model load.';
 
   @override
   String get settingsUseGpu => 'Use GPU (Vulkan/Metal)';
@@ -523,6 +523,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsDisableThinkingHint =>
       'Reasoning models (Qwen3/3.5) answer directly, with no <think> step';
+
+  @override
+  String get settingsModelSampling => 'Model\'s own sampling';
+
+  @override
+  String get settingsModelSamplingHint =>
+      'A file that recommends a temperature is run with it; the sliders above are for the others';
 
   @override
   String get settingsEngineSection => 'Engine';
@@ -1070,4 +1077,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatThinking => 'Thinking…';
+
+  @override
+  String statsFirstToken(String seconds) {
+    return 'first token $seconds s';
+  }
+
+  @override
+  String get toolNotRun =>
+      'The model asks for this tool; the app does not run it.';
 }

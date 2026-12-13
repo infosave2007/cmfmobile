@@ -1,3 +1,28 @@
+# 1.3.13 — Turbo models, Embryo's tools, faster on phones; Cortiq @ENGINE@
+
+- Turbo models (SLM4ALL-v1, SmolLM2-360M and SmolLM2-1.7B in the Turbo
+  editions) run as they are meant to: the conversation takes a fixed amount
+  of memory, and the speed of writing stays about the same however long the
+  text is. The memory estimate in Models knows this and no longer counts the
+  whole context for them.
+- Faster on Android phones. The app started one thread more than there are
+  big cores, and every short job waited for the one without a core; it also
+  kept a second copy of 8-bit weights in memory, which made them slower to
+  read. Both are gone.@SPEED@
+- Embryo-340M uses its own tools. It calls a calculator (`calc`) and a table
+  counter (`table`) in the middle of an answer; the app runs them and the
+  model goes on with the result. The chat shows each call as a line above the
+  answer. A call of a tool the app does not have is shown as the model's
+  wish and is not run. "Disable thinking" does not apply to this model:
+  without its short thinking block it does not call the tools.
+- A model file can recommend its own temperature. It is used unless "Model's
+  own sampling" is switched off in Settings.
+- The line under a reply shows the speed of writing and, when it took over a
+  second, the time to the first token. Before, the reading of a long prompt
+  was counted into the speed.
+- The number of threads shown next to the engine's name is the number that
+  compute.
+
 # 1.3.12 — Reasoning folded away; no add-on files in the catalog
 
 - Reasoning models no longer print their thinking into the answer. Everything

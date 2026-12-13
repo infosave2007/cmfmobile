@@ -109,10 +109,17 @@ int32_t cortiq_chat_messages(void *handle, const char *messages_json,
  * "{}" when nothing was routed. Borrowed until the next JSON getter. */
 const char *cortiq_last_route(void *handle);
 
+/* The engine's own tools (calc, table) the last generate on this handle
+ * called, with "builtin_tools" on: {"calls":[{"name","arguments","result"}],
+ * "transcript":"…","text":"…"}; "{}" without any. Mobile runtime only.
+ * Borrowed until the next JSON getter. */
+const char *cortiq_last_tools(void *handle);
+
 /* Partial sampler options as JSON — absent keys keep their current
  * values; applies to every later generate on this handle. Keys:
  * temperature, top_p, top_k, repetition_penalty, min_p, seed,
- * greedy (true = argmax). Defaults: 0.7 / 0.9 / 40 / 1.1 / 0.05 /
+ * greedy (true = argmax), enable_thinking (false = the template's direct
+ * answer), builtin_tools (true = run calc and table calls, mobile runtime). Defaults: 0.7 / 0.9 / 40 / 1.1 / 0.05 /
  * random. Returns 0, or -1. */
 int32_t cortiq_set_options(void *handle, const char *options_json);
 

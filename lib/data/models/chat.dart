@@ -1,6 +1,14 @@
 import 'dart:math' as math;
 
-enum ChatRole { system, user, assistant }
+enum ChatRole {
+  system,
+  user,
+  assistant,
+
+  /// A tool's answer in a conversation sent to the server; the app's own
+  /// chats keep it inside the reply (see `splitTools`).
+  tool,
+}
 
 class ChatAttachment {
   const ChatAttachment({
@@ -37,6 +45,9 @@ class GenerationStats {
     this.taskUsed,
     this.recordId,
     this.audioSeconds,
+    this.firstTokenMs,
+    this.route,
+    this.tools,
   });
 
   final int promptTokens;
@@ -54,6 +65,27 @@ class GenerationStats {
   /// Length of the audio a speech-to-text reply was transcribed from.
   final double? audioSeconds;
 
+  /// Until the first token: reading the prompt, and choosing who answers.
+  final int? firstTokenMs;
+
+  /// Who answered, when the file's router chose: a task's name (`tools`) or
+  /// `backbone`, the core (`x_cortiq_route` of the runtime).
+  final Map<String, dynamic>? route;
+
+  /// What the runtime's own tools did: `calls`, `transcript` and `text`, the
+  /// last answer alone. Not stored with the chat: the reply has it all.
+  final Map<String, dynamic>? tools;
+
+  /// Tokens a second while answering, without the time to read the prompt;
+  /// [tokensPerSecond] counts both.
+  double get decodeTokensPerSecond {
+    final first = firstTokenMs;
+    if (first == null || completionTokens < 2 || latencyMs <= first) {
+      return tokensPerSecond;
+    }
+    return (completionTokens - 1) * 1000 / (latencyMs - first);
+  }
+
   int get totalTokens => promptTokens + completionTokens;
 
   Map<String, dynamic> toJson() => {
@@ -65,6 +97,8 @@ class GenerationStats {
         'taskUsed': taskUsed,
         if (recordId != null) 'recordId': recordId,
         if (audioSeconds != null) 'audioSeconds': audioSeconds,
+        if (firstTokenMs != null) 'firstTokenMs': firstTokenMs,
+        if (route != null) 'route': route,
       };
 
   factory GenerationStats.fromJson(Map<String, dynamic> json) =>
@@ -77,6 +111,8 @@ class GenerationStats {
         taskUsed: json['taskUsed'] as String?,
         recordId: json['recordId'] as String?,
         audioSeconds: (json['audioSeconds'] as num?)?.toDouble(),
+        firstTokenMs: json['firstTokenMs'] as int?,
+        route: (json['route'] as Map?)?.cast<String, dynamic>(),
       );
 }
 

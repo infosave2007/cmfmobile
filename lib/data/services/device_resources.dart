@@ -43,7 +43,10 @@ class DeviceResources {
   }
 
   /// Weights (mmap resident under load) + KV cache + runtime overhead.
-  int estimateRequiredBytes(LocalModel model) {
+  ///
+  /// A Turbo file keeps a fixed number of rows on the CPU, so its K/V stops
+  /// there; with [gpu] it runs with the whole K/V like any other model.
+  int estimateRequiredBytes(LocalModel model, {bool gpu = false}) {
     final meta = model.meta;
     var kvCache = 0;
     if (meta != null && !meta.isDecision && meta.numLayers > 0) {
@@ -53,7 +56,8 @@ class DeviceResources {
           ? meta.headDim
           : (meta.hiddenSize > 0 ? meta.hiddenSize ~/ 32 : 128);
       final perToken = 2 * meta.numLayers * kvHeads * headDim * 2;
-      final ctx = min(meta.contextLength > 0 ? meta.contextLength : 4096, 4096);
+      var ctx = min(meta.contextLength > 0 ? meta.contextLength : 4096, 4096);
+      if (!gpu && meta.fixedRows > 0) ctx = min(ctx, meta.fixedRows);
       kvCache = perToken * ctx;
     }
     return model.sizeBytes + kvCache + kRuntimeOverheadBytes;
@@ -104,9 +108,9 @@ class DeviceResources {
     return usable > 0 && weightsBytes + kRuntimeOverheadBytes > usable;
   }
 
-  Future<MemoryCheck> checkFit(LocalModel model) async {
+  Future<MemoryCheck> checkFit(LocalModel model, {bool gpu = false}) async {
     return MemoryCheck(
-      requiredBytes: estimateRequiredBytes(model),
+      requiredBytes: estimateRequiredBytes(model, gpu: gpu),
       totalRamBytes: await totalRamBytes(),
       usableRamBytes: await usableRamBytes(),
     );

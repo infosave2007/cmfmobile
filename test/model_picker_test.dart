@@ -42,7 +42,8 @@ class _Models extends ModelsController {
 
 class _Memory extends DeviceResources {
   @override
-  Future<MemoryCheck> checkFit(LocalModel model) async => const MemoryCheck(
+  Future<MemoryCheck> checkFit(LocalModel model, {bool gpu = false}) async =>
+      const MemoryCheck(
     requiredBytes: 100,
     totalRamBytes: 1000,
     usableRamBytes: 1000,

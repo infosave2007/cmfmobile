@@ -138,7 +138,10 @@ class _ModelCard extends ConsumerWidget {
         engineState.loadedModelId == model.id && engineState.isLoading;
     final ramEstimate = ref
         .read(deviceResourcesProvider)
-        .estimateRequiredBytes(model);
+        .estimateRequiredBytes(
+          model,
+          gpu: ref.watch(settingsProvider).value?.useGpu ?? false,
+        );
 
     return Card(
       child: Padding(
