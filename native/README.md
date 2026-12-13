@@ -1,4 +1,4 @@
-# Native Cortiq runtime (0.9.42)
+# Native Cortiq runtime (0.9.43)
 
 Mobile 1.3.3 builds a single `libcortiq_ffi` from `native/runtime`, preserving
 all chat/companion exports and adding `cortiq_decision_load`,
@@ -20,7 +20,7 @@ Mobile 1.3.6 (runtime 0.8.56) adds two things on top:
   `cortiq_stt_free(handle)` releases it. Like decision handles, an STT handle
   must never reach the chat functions. The adapter is `src/transcribe.rs`.
 
-Mobile 1.3.13 (runtime 0.9.42) adds the task lanes and tools of Embryo-340M:
+Mobile 1.3.13 (runtime 0.9.43) adds the task lanes and tools of Embryo-340M:
 
 - A file whose router picks a task by the request (`router.phi`, Embryo-340M
   `tools`) answers from that task's weights, as `cortiq serve` does; the choice
@@ -30,6 +30,11 @@ Mobile 1.3.13 (runtime 0.9.42) adds the task lanes and tools of Embryo-340M:
   token callback gets each result between `<tool_response>` tags, and
   `cortiq_last_tools(handle)` returns the calls (`{"calls", "transcript",
   "text"}`). Calls of other tools come back to the app in the text.
+- When a file's chat template opens the reasoning block itself (LFM2.5 2.6B
+  ends its prompt with `<think>`), the first token callback starts with
+  `<think>\n`, so the reply carries both ends of the block. With
+  `"enable_thinking": false` such a block is closed empty in the prompt and
+  the model answers at once.
 - `examples/agent_smoke.rs` sends requests from a JSONL file through the C ABI
   on a desktop: `cargo run --release --example agent_smoke -- FILE.cmf
   requests.jsonl`.

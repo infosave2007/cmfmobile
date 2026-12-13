@@ -12,6 +12,7 @@ import 'package:record/record.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/util/formats.dart';
+import '../../core/util/plain_math.dart';
 import '../../core/util/reasoning.dart';
 import '../../core/util/tool_steps.dart';
 import '../../core/util/wav.dart';
@@ -754,7 +755,7 @@ class _AssistantReply extends StatelessWidget {
     final parts = splitReasoning(content);
     final tools = splitTools(parts.answer);
     if (parts.reasoning == null && tools.steps.isEmpty) {
-      return MarkdownBody(data: parts.answer, selectable: true);
+      return MarkdownBody(data: plainMath(parts.answer), selectable: true);
     }
     final hasAnswer = tools.text.trim().isNotEmpty;
     return Column(
@@ -768,7 +769,7 @@ class _AssistantReply extends StatelessWidget {
               text: parts.reasoning!,
               initiallyExpanded: !hasAnswer && tools.steps.isEmpty),
         for (final step in tools.steps) _ToolStepRow(step: step),
-        if (hasAnswer) MarkdownBody(data: tools.text, selectable: true),
+        if (hasAnswer) MarkdownBody(data: plainMath(tools.text), selectable: true),
       ],
     );
   }
@@ -808,7 +809,7 @@ class _StreamingReply extends StatelessWidget {
     }
     final tools = splitTools(parts.answer);
     if (parts.reasoning == null && tools.steps.isEmpty && !tools.open) {
-      return Text(parts.answer);
+      return Text(plainMath(parts.answer));
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -816,7 +817,7 @@ class _StreamingReply extends StatelessWidget {
       children: [
         if (parts.reasoning != null) _ReasoningSection(text: parts.reasoning!),
         for (final step in tools.steps) _ToolStepRow(step: step),
-        if (tools.text.isNotEmpty) Text(tools.text),
+        if (tools.text.isNotEmpty) Text(plainMath(tools.text)),
       ],
     );
   }

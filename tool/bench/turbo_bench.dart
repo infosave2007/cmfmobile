@@ -10,16 +10,23 @@
 //   flutter build apk --profile -t tool/bench/turbo_bench.dart
 //   adb install -r build/app/outputs/flutter-apk/app-profile.apk
 //
+// On an iPhone the files go through `devicectl device copy`, and the app must
+// stay in front: iOS stops the work of one that does not.
+//
 // config.json: {"tag": "turbo", "model": "x.cmf", "flags": "CMF_O1_HOST=0",
 //               "gpu": false, "npu": false, "threads": 0, "pause": 10,
 //               "runs": [{"prompt": "b512_1", "max": 128, "noThink": true}]}
 // With "serve": true the app's server is started instead of the runs and left
 // on (`adb forward tcp:8080 tcp:8080`), for a client's tests over its API.
+// "chat": [{"ask": "...", "new": true, "noThink": false}] sends questions
+// through the app's own chat and leaves them on the screen.
 // "download": {"repo": "...", "path": "x.cmf"} fetches a ready file with the
 // app's own downloader, beside whatever else the plan does.
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ffi' as ffi;
 import 'dart:io';
+import 'dart:math';
 
 import 'package:cmf_mobile/app.dart';
 import 'package:cmf_mobile/core/providers.dart';
@@ -28,6 +35,7 @@ import 'package:cmf_mobile/core/util/keep_awake.dart';
 import 'package:cmf_mobile/data/models/chat.dart';
 import 'package:cmf_mobile/data/models/conversion.dart';
 import 'package:cmf_mobile/data/services/inference/inference_engine.dart';
+import 'package:ffi/ffi.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
@@ -110,6 +118,13 @@ Future<void> _run(
       while (job.state == JobState.running) {
         await Future<void>.delayed(const Duration(seconds: 2));
       }
+      write({
+        'tag': plan['tag'],
+        'download': path,
+        'state': job.state.name,
+        's': clock.elapsed.inSeconds,
+        'log': job.log.reversed.take(6).toList(),
+      });
       return;
     }
   }
@@ -138,7 +153,37 @@ Future<void> _run(
       write({'tag': plan['tag'], 'serving': true});
       await Completer<void>().future;
     }
-    for (final run in (plan['runs'] as List).cast<Map<String, dynamic>>()) {
+    // Questions typed into the app's own chat, as a person would see them.
+    final chat = container.read(chatControllerProvider.notifier);
+    for (final turn
+        in (plan['chat'] as List? ?? []).cast<Map<String, dynamic>>()) {
+      if (turn['new'] != false) chat.newSession();
+      await settings.updateSettings(
+        (s) => s.copyWith(disableThinking: turn['noThink'] as bool? ?? false),
+      );
+      await Future<void>.delayed(const Duration(seconds: 2));
+      write({'tag': plan['tag'], 'asking': turn['ask']});
+      await chat.send(turn['ask'] as String, []);
+      final reply = container
+          .read(chatControllerProvider)
+          .current!
+          .messages
+          .last;
+      write({
+        'tag': plan['tag'],
+        'model': plan['model'],
+        'ask': turn['ask'],
+        'text': reply.content,
+        'error': ?reply.error,
+        'tokens': reply.stats?.completionTokens,
+        'decode': reply.stats?.decodeTokensPerSecond,
+        'firstMs': reply.stats?.firstTokenMs,
+        ..._memory(),
+      });
+      await Future<void>.delayed(const Duration(seconds: 4));
+    }
+    for (final run
+        in (plan['runs'] as List? ?? []).cast<Map<String, dynamic>>()) {
       await Future<void>.delayed(pause);
       final p = prompts[run['prompt']] as Map<String, dynamic>;
       _resetPeak();
@@ -146,6 +191,13 @@ Future<void> _run(
       final stamps = <int>[];
       final text = StringBuffer();
       GenerationStats? stats;
+      var resident = 0;
+      final watch = Platform.isIOS
+          ? Timer.periodic(
+              const Duration(milliseconds: 100),
+              (_) => resident = max(resident, _apple().resident),
+            )
+          : null;
       await ForegroundTask.acquire(ForegroundTask.generation);
       try {
         clock.start();
@@ -179,6 +231,7 @@ Future<void> _run(
           }
         }
       } finally {
+        watch?.cancel();
         await ForegroundTask.release(ForegroundTask.generation);
       }
       final n = stats?.completionTokens ?? stamps.length;
@@ -197,6 +250,7 @@ Future<void> _run(
           'found': text.toString().contains(p['answer'] as String),
         'text': text.toString(),
         ..._memory(),
+        if (watch != null) 'peakMb': max(resident, _apple().resident) >> 20,
       });
     }
     await controller.unload();
@@ -206,8 +260,40 @@ Future<void> _run(
   }
 }
 
-/// Peak and current resident memory of the app, in MB (Android and Linux).
+/// What iOS counts of the app: pages in memory, weights included, and the
+/// footprint its limit is about, which leaves mapped files out (both bytes).
+({int resident, int footprint}) _apple() {
+  final lib = ffi.DynamicLibrary.process();
+  final task = lib.lookup<ffi.Uint32>('mach_task_self_').value;
+  final info = lib
+      .lookupFunction<
+        ffi.Int32 Function(
+          ffi.Uint32,
+          ffi.Uint32,
+          ffi.Pointer<ffi.Uint32>,
+          ffi.Pointer<ffi.Uint32>,
+        ),
+        int Function(int, int, ffi.Pointer<ffi.Uint32>, ffi.Pointer<ffi.Uint32>)
+      >('task_info');
+  final out = calloc<ffi.Uint32>(128);
+  final count = calloc<ffi.Uint32>()..value = 128;
+  try {
+    // TASK_VM_INFO: resident_size at byte 16, phys_footprint at byte 144.
+    if (info(task, 22, out, count) != 0) return (resident: 0, footprint: 0);
+    int u64(int at) => out[at ~/ 4] | out[at ~/ 4 + 1] << 32;
+    return (resident: u64(16), footprint: u64(144));
+  } finally {
+    calloc.free(out);
+    calloc.free(count);
+  }
+}
+
+/// Peak and current resident memory of the app, in MiB.
 Map<String, Object?> _memory() {
+  if (Platform.isIOS) {
+    final m = _apple();
+    return {'rssMb': m.resident >> 20, 'anonMb': m.footprint >> 20};
+  }
   final status = File('/proc/self/status');
   if (!status.existsSync()) return const {};
   int? read(String key) {

@@ -427,6 +427,14 @@ pub extern "C" fn cortiq_last_route(handle: *mut c_void) -> *const c_char {
     }
 }
 
+/// The end of a reasoning block with nothing in it.
+const CLOSED_THINKING: &str = "\n</think>\n\n";
+
+/// The rendered prompt ends inside a reasoning block.
+fn opens_thinking(prompt: &str) -> bool {
+    prompt.trim_end().ends_with("<think>")
+}
+
 fn run_generate_ids(
     handle: *mut c_void,
     input: GenInput,
@@ -471,11 +479,17 @@ fn run_generate_ids(
     }
     // One callback a generation: an answer with built-in tools has several.
     let stopped = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    // Set while the `<think>` the template wrote has not been passed on.
+    let opened = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let on_token = || -> Option<cortiq_engine::TokenCallback> {
-        let (user, stopped) = (UserPtr(user), stopped.clone());
+        let (user, stopped, opened) = (UserPtr(user), stopped.clone(), opened.clone());
         cb.map(|f| {
             Box::new(move |piece: &str| -> bool {
-                let go = match CString::new(piece.replace('\0', " ")) {
+                let mut piece = piece.replace('\0', " ");
+                if opened.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                    piece.insert_str(0, "<think>\n");
+                }
+                let go = match CString::new(piece) {
                     Ok(c) => f(c.as_ptr(), user.get()),
                     Err(_) => true,
                 };
@@ -508,15 +522,32 @@ fn run_generate_ids(
         .load(std::sync::atomic::Ordering::Relaxed);
     // The prompt as text: the built-in tools read the turns in it.
     let mut rendered: Option<String> = None;
+    // Some templates (LFM2.5 2.6B) write the `<think>` themselves, so the
+    // reply starts inside the block and only its end is in the text. The app
+    // printed such thinking as the answer until the end came; the opening tag
+    // goes out in front of the first piece instead.
+    let chat = |tokenizer: &cortiq_engine::tokenizer::Tokenizer,
+                history: &[(String, String)],
+                rendered: &mut Option<String>| {
+        let text = tokenizer.render_chat_opts(history, thinking);
+        let opens = text.as_deref().is_some_and(opens_thinking);
+        // Such a template has no switch of its own: asked not to think, the
+        // block is closed empty, as templates with a switch write it.
+        let closed = opens && thinking == Some(false);
+        opened.store(opens && !closed, std::sync::atomic::Ordering::Relaxed);
+        let mut ids = tokenizer.apply_chat_template_opts(history, thinking);
+        if closed {
+            ids.extend(tokenizer.encode(CLOSED_THINKING));
+        }
+        if tools_on {
+            *rendered = text.map(|t| if closed { t + CLOSED_THINKING } else { t });
+        }
+        ids
+    };
     let ids = match input {
         GenInput::Chat(prompt) => {
             let history = vec![("user".to_string(), prompt)];
-            if tools_on {
-                rendered = pipeline.tokenizer.render_chat_opts(&history, thinking);
-            }
-            pipeline
-                .tokenizer
-                .apply_chat_template_opts(&history, thinking)
+            chat(&pipeline.tokenizer, &history, &mut rendered)
         }
         GenInput::Raw(prompt) => {
             let ids = pipeline
@@ -539,12 +570,7 @@ fn run_generate_ids(
                     keep
                 });
             }
-            if tools_on {
-                rendered = pipeline.tokenizer.render_chat_opts(&history, thinking);
-            }
-            pipeline
-                .tokenizer
-                .apply_chat_template_opts(&history, thinking)
+            chat(&pipeline.tokenizer, &history, &mut rendered)
         }
     };
     if let Ok(mut g) = ctx.last_tools.lock() {
@@ -936,6 +962,15 @@ mod tests {
         cortiq_free(std::ptr::null_mut());
         let v = unsafe { CStr::from_ptr(cortiq_version()) };
         assert!(v.to_str().unwrap().starts_with("0."));
+    }
+
+    #[test]
+    fn a_prompt_that_opens_the_reasoning_is_told_apart() {
+        assert!(opens_thinking("<|im_start|>assistant\n<think>"));
+        assert!(opens_thinking("<|im_start|>assistant\n<think>\n"));
+        assert!(!opens_thinking("<|im_start|>assistant\n"));
+        assert!(!opens_thinking("<think>\n\n</think>\n\n"));
+        assert!(!opens_thinking("what does <think> mean?<|im_start|>assistant\n"));
     }
 }
 

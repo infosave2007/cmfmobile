@@ -662,7 +662,7 @@ class NativeCortiqEngine extends InferenceEngine {
       // setting back on must actually stick). Ignored by pre-0.4.1 libraries
       // (unknown key), and by non-reasoning chat templates.
       'enable_thinking': !request.disableThinking,
-      // Mobile runtime >= 0.9.42: `calc` and `table` calls are answered there.
+      // Mobile runtime >= 0.9.43: `calc` and `table` calls are answered there.
       'builtin_tools': request.builtinTools,
     });
     final ptr = json.toNativeUtf8();
@@ -1105,7 +1105,7 @@ void _generateWorker(SendPort handshake) {
   }
   _LastRouteNative? lastTools;
   try {
-    // Mobile runtime >= 0.9.42: what the built-in tools did.
+    // Mobile runtime >= 0.9.43: what the built-in tools did.
     lastTools = lib.lookupFunction<_LastRouteNative, _LastRouteNative>(
       'cortiq_last_tools',
     );
