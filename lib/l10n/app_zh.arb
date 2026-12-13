@@ -146,7 +146,7 @@
       }
     }
   },
-  "settingsThreadsHint": "“自动”会按引擎绑定工作线程的大核簇来设定线程数；超出部分只会增加等待。下次加载模型时生效。",
+  "settingsThreadsHint": "参与计算的线程数。自动模式占用大核，每核一个线程；更多线程只会互相等待。下次加载模型时生效。",
   "settingsUseGpu": "使用 GPU (Vulkan/Metal)",
   "settingsUseGpuHint": "为聊天模型使用设备 GPU（下次加载时生效）。首次运行可能需要几分钟来编译并缓存着色器。CMF Decision 目前在手机上使用 CPU。",
   "settingsUseGpuNeedsBackend": "需要带 Vulkan/Metal 后端的引擎构建，详见 native/TUNING.md。",
@@ -160,6 +160,8 @@
   "settingsNpuUnavailable": "NPU：此设备不可用 — {error}",
   "settingsDisableThinking": "禁用思考",
   "settingsDisableThinkingHint": "推理模型（Qwen3/3.5）直接作答，不输出 <think> 步骤",
+  "settingsModelSampling": "使用模型自带的采样设置",
+  "settingsModelSamplingHint": "文件推荐了温度时按推荐值运行；上面的滑块用于其他模型",
   "settingsEngineSection": "引擎",
   "settingsEngineFlags": "引擎参数（高级）",
   "settingsEngineFlagsHint": "每行一个 CMF_KEY=value，加载模型时传给运行时。留空则使用默认值。",
@@ -319,5 +321,8 @@
   "reportedReplyShow": "显示",
   "reportedReplyHide": "隐藏",
   "chatReasoning": "推理过程",
-  "chatThinking": "思考中…"
+  "chatThinking": "思考中…",
+  "statsFirstToken": "首个 token {seconds} 秒",
+  "@statsFirstToken": {"placeholders": {"seconds": {"type": "String"}}},
+  "toolNotRun": "模型请求此工具，应用不会执行它。"
 }

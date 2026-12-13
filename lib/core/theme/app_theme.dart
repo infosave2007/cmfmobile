@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// CMF Mobile design system.
 ///
@@ -41,6 +42,16 @@ abstract final class AppTheme {
         centerTitle: false,
         backgroundColor: Colors.transparent,
         scrolledUnderElevation: 0,
+        // Flutter picks the status bar's colour from the bar's background,
+        // and a transparent one counts as black: the clock was white on the
+        // light theme's white.
+        systemOverlayStyle: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarBrightness: scheme.brightness,
+          statusBarIconBrightness: scheme.brightness == Brightness.light
+              ? Brightness.dark
+              : Brightness.light,
+        ),
         titleTextStyle: TextStyle(
           fontSize: 20,
           fontWeight: FontWeight.w700,

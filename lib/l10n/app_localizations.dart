@@ -945,7 +945,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsThreadsHint.
   ///
   /// In en, this message translates to:
-  /// **'Auto sizes the pool to the big-core cluster the engine pins its workers to; more threads than that only add wait time. Applied on next model load.'**
+  /// **'How many threads compute. Auto takes the big cores, one thread each; more threads than that only wait for each other. Applied on next model load.'**
   String get settingsThreadsHint;
 
   /// No description provided for @settingsUseGpu.
@@ -1025,6 +1025,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Reasoning models (Qwen3/3.5) answer directly, with no <think> step'**
   String get settingsDisableThinkingHint;
+
+  /// No description provided for @settingsModelSampling.
+  ///
+  /// In en, this message translates to:
+  /// **'Model\'s own sampling'**
+  String get settingsModelSampling;
+
+  /// No description provided for @settingsModelSamplingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'A file that recommends a temperature is run with it; the sliders above are for the others'**
+  String get settingsModelSamplingHint;
 
   /// No description provided for @settingsEngineSection.
   ///
@@ -1985,6 +1997,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Thinking…'**
   String get chatThinking;
+
+  /// No description provided for @statsFirstToken.
+  ///
+  /// In en, this message translates to:
+  /// **'first token {seconds} s'**
+  String statsFirstToken(String seconds);
+
+  /// No description provided for @toolNotRun.
+  ///
+  /// In en, this message translates to:
+  /// **'The model asks for this tool; the app does not run it.'**
+  String get toolNotRun;
 }
 
 class _AppLocalizationsDelegate

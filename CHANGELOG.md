@@ -1,3 +1,45 @@
+# 1.3.13 — Turbo models, Embryo's tools, faster on phones; Cortiq 0.9.44
+
+- Turbo models (SLM4ALL-v1, SmolLM2-360M and SmolLM2-1.7B in the Turbo
+  editions) run as they are meant to: the conversation takes a fixed amount
+  of memory, and the speed of writing stays about the same however long the
+  text is. The memory estimate in Models knows this and no longer counts the
+  whole context for them.
+- Faster on Android phones. The app started one thread more than there are
+  big cores, and every short job waited for the one without a core; it also
+  kept a second copy of 8-bit weights in memory, which made them slower to
+  read. Both are gone, and the engine has new kernels for ARM processors. After
+  a prompt of 4 096 tokens SLM4ALL-v1 writes 78 tokens/s and SmolLM2-360M 40
+  on a Snapdragon 778G; a prompt of 1 024 tokens takes SmolLM2-360M 5 s and
+  SmolLM2-1.7B 17 s, which took 12 and 57.
+- Qwen4-35B-A3B (the 26 GB q2tp file) can be used on a phone with 8 GB of
+  memory: about 2 tokens/s on a Snapdragon 778G instead of 0.3, and the first
+  word after 7 s instead of two minutes.
+- Embryo-340M uses its own tools. Asked about the output of a command, it
+  calls a calculator (`calc`) or a table counter (`table`) in the middle of
+  the answer; the app runs them and the model goes on with the result. The chat shows each call as a line above the
+  answer. A call of a tool the app does not have is shown as the model's
+  wish and is not run. "Disable thinking" does not apply to this model:
+  without its short thinking block it does not call the tools.
+- Reasoning no longer appears as the answer. The template of LFM2.5 2.6B opens
+  the reasoning block before the reply, so the app took the model's thinking
+  (often in English) for the answer and folded it away only at the end. Now
+  the bubble says "Thinking…" from the first word.
+- "Disable thinking" works for such models too: LFM2.5 2.6B answers at once.
+- "Disable thinking" no longer silences models that never reason. With the
+  switch on, SLM4ALL-v1 and LFM2.5 230M answered with nothing.
+- Formulas in a reply are written out: `$17 \times 20 = 340$` reads
+  17 × 20 = 340.
+- The clock and the battery at the top of the screen are visible on the light
+  theme; they were white on white.
+- A model file can recommend its own temperature. It is used unless "Model's
+  own sampling" is switched off in Settings.
+- The line under a reply shows the speed of writing and, when it took over a
+  second, the time to the first token. Before, the reading of a long prompt
+  was counted into the speed.
+- The number of threads shown next to the engine's name is the number that
+  compute.
+
 # 1.3.12 — Reasoning folded away; no add-on files in the catalog
 
 - Reasoning models no longer print their thinking into the answer. Everything

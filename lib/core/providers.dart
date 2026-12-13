@@ -437,6 +437,11 @@ class ChatController extends Notifier<ChatState> {
   Future<void> _generate(ChatSession session) async {
     final engine = ref.read(engineProvider);
     final settings = ref.read(settingsProvider).value ?? const AppSettings();
+    final meta = engine.loadedModel?.meta;
+    final recommended = settings.modelSampling
+        ? meta?.sampling ?? const <String, double>{}
+        : const <String, double>{};
+    final embryo = meta?.isEmbryo ?? false;
 
     // Full session history = the conversation context; attachments are
     // inlined into their message content for the model.
@@ -477,10 +482,14 @@ class ChatController extends Notifier<ChatState> {
       final stream = engine.generate(
         GenerationRequest(
           messages: history,
-          temperature: settings.temperature,
-          topP: settings.topP,
+          temperature: recommended['temperature'] ?? settings.temperature,
+          topP: recommended['top_p'] ?? settings.topP,
           maxTokens: settings.maxTokens,
-          disableThinking: settings.disableThinking,
+          disableThinking: settings.disableThinking && !embryo,
+          // Embryo reaches for `calc` and `table` by itself. Offering them in
+          // a system turn makes it call tools in plain talk too ("the capital
+          // of France" came back as "None"), so they are only answered.
+          builtinTools: embryo,
         ),
       );
       final done = Completer<void>();

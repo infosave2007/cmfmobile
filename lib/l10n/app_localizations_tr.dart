@@ -473,7 +473,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get settingsThreadsHint =>
-      '“Otomatik”, havuzu motorun iş parçacıklarını sabitlediği büyük çekirdek kümesine göre boyutlandırır; fazlası yalnızca bekleme ekler. Bir sonraki model yüklemesinde uygulanır.';
+      'Hesaplayan iş parçacığı sayısı. Otomatik, büyük çekirdeklere birer iş parçacığı verir; fazlası yalnızca birbirini bekler. Sonraki yüklemede uygulanır.';
 
   @override
   String get settingsUseGpu => 'GPU kullan (Vulkan/Metal)';
@@ -523,6 +523,13 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get settingsDisableThinkingHint =>
       'Akıl yürüten modeller (Qwen3/3.5) <think> adımı olmadan doğrudan yanıt verir';
+
+  @override
+  String get settingsModelSampling => 'Modelin kendi örneklemesi';
+
+  @override
+  String get settingsModelSamplingHint =>
+      'Dosya bir sıcaklık öneriyorsa o kullanılır; yukarıdaki kaydırıcılar diğer modeller içindir';
 
   @override
   String get settingsEngineSection => 'Motor';
@@ -1073,4 +1080,12 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get chatThinking => 'Düşünüyor…';
+
+  @override
+  String statsFirstToken(String seconds) {
+    return 'ilk token $seconds sn';
+  }
+
+  @override
+  String get toolNotRun => 'Model bu aracı istiyor; uygulama onu çalıştırmaz.';
 }

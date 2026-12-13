@@ -146,7 +146,7 @@
       }
     }
   },
-  "settingsThreadsHint": "“Otomatik”, havuzu motorun iş parçacıklarını sabitlediği büyük çekirdek kümesine göre boyutlandırır; fazlası yalnızca bekleme ekler. Bir sonraki model yüklemesinde uygulanır.",
+  "settingsThreadsHint": "Hesaplayan iş parçacığı sayısı. Otomatik, büyük çekirdeklere birer iş parçacığı verir; fazlası yalnızca birbirini bekler. Sonraki yüklemede uygulanır.",
   "settingsUseGpu": "GPU kullan (Vulkan/Metal)",
   "settingsUseGpuHint": "Sohbet modelleri için cihazın GPU’sunu kullanın (sonraki yüklemede uygulanır). İlk çalıştırmada gölgelendiricilerin derlenip önbelleğe alınması birkaç dakika sürebilir. CMF Decision şu anda telefonlarda CPU kullanır.",
   "settingsUseGpuNeedsBackend": "Vulkan/Metal arka ucuyla derlenmiş bir çalışma zamanı gerektirir — bkz. native/TUNING.md.",
@@ -160,6 +160,8 @@
   "settingsNpuUnavailable": "NPU: bu cihazda kullanılamıyor — {error}",
   "settingsDisableThinking": "Düşünmeyi devre dışı bırak",
   "settingsDisableThinkingHint": "Akıl yürüten modeller (Qwen3/3.5) <think> adımı olmadan doğrudan yanıt verir",
+  "settingsModelSampling": "Modelin kendi örneklemesi",
+  "settingsModelSamplingHint": "Dosya bir sıcaklık öneriyorsa o kullanılır; yukarıdaki kaydırıcılar diğer modeller içindir",
   "settingsEngineSection": "Motor",
   "settingsEngineFlags": "Motor bayrakları (gelişmiş)",
   "settingsEngineFlagsHint": "Her satıra bir CMF_KEY=value yazın. Model yüklenirken uygulanır. Boş = varsayılanlar.",
@@ -319,5 +321,8 @@
   "reportedReplyShow": "Göster",
   "reportedReplyHide": "Gizle",
   "chatReasoning": "Akıl yürütme",
-  "chatThinking": "Düşünüyor…"
+  "chatThinking": "Düşünüyor…",
+  "statsFirstToken": "ilk token {seconds} sn",
+  "@statsFirstToken": {"placeholders": {"seconds": {"type": "String"}}},
+  "toolNotRun": "Model bu aracı istiyor; uygulama onu çalıştırmaz."
 }

@@ -202,7 +202,7 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "cmf-mobile-runtime"
-version = "0.9.4"
+version = "0.9.44"
 dependencies = [
  "cortiq-core",
  "cortiq-decision",
@@ -258,9 +258,9 @@ dependencies = [
 
 [[package]]
 name = "cortiq-core"
-version = "0.9.4"
+version = "0.9.44"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a3a03f87d0fb9550d42ca9d3aabfe5cbdaaa1b1395f4eb8e92c4d9d11467161a"
+checksum = "9895e89822cd4b508958cfe5242d4a2982c3e0a4a62328ef0d9a89594ba8e3e5"
 dependencies = [
  "bincode",
  "bytemuck",
@@ -275,9 +275,9 @@ dependencies = [
 
 [[package]]
 name = "cortiq-decision"
-version = "0.9.4"
+version = "0.9.44"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3d43a48530f8f7ef3094b0776e8ea5b56c5c85f5f767a770c64e60cede161888"
+checksum = "d8e21cf3fd84573917717438a2585b9f272e158a5418e61043a8fa87b475f197"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -301,9 +301,9 @@ dependencies = [
 
 [[package]]
 name = "cortiq-engine"
-version = "0.9.4"
+version = "0.9.44"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b07c5fc1d7c34b79ceba1e25c39295c9c70c2239c2cd69d9f96db272740550cf"
+checksum = "b6c0d07cacad58c938887d71383c69df8b72451a6645d185a4ac7cc03eb97f08"
 dependencies = [
  "anyhow",
  "ash",
@@ -313,12 +313,15 @@ dependencies = [
  "fancy-regex",
  "image",
  "libc",
+ "libloading",
  "matrixmultiply",
  "memmap2",
  "metal",
  "minijinja",
  "minijinja-contrib",
  "objc",
+ "objc2",
+ "objc2-metal",
  "pollster",
  "rustfft",
  "serde",
@@ -334,9 +337,9 @@ dependencies = [
 
 [[package]]
 name = "cortiq-net"
-version = "0.9.4"
+version = "0.9.44"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e76e042d376a98f1be8881d1b33fda5665169040c7137b5dedcbb12f082f2719"
+checksum = "9703c0a1e652b03c986729607acb02c234deb8745e01062c5a7143fb11f79bda"
 dependencies = [
  "bincode",
  "cortiq-core",

@@ -146,7 +146,7 @@
       }
     }
   },
-  "settingsThreadsHint": "«Automático» ajusta el grupo al clúster de núcleos grandes al que el motor fija sus workers; más hilos solo añaden espera. Se aplica en la próxima carga del modelo.",
+  "settingsThreadsHint": "Cuántos hilos calculan. Auto ocupa los núcleos grandes, un hilo por núcleo; más hilos solo se esperan entre sí. Se aplica en la próxima carga.",
   "settingsUseGpu": "Usar GPU (Vulkan/Metal)",
   "settingsUseGpuHint": "Usa la GPU del dispositivo para modelos de chat (en la próxima carga). El primer inicio puede tardar varios minutos en compilar y guardar los sombreadores. CMF Decision usa actualmente la CPU en los teléfonos.",
   "settingsUseGpuNeedsBackend": "Requiere un motor compilado con el backend Vulkan/Metal: consulta native/TUNING.md.",
@@ -160,6 +160,8 @@
   "settingsNpuUnavailable": "NPU: no disponible en este dispositivo — {error}",
   "settingsDisableThinking": "Desactivar pensamiento",
   "settingsDisableThinkingHint": "Los modelos de razonamiento (Qwen3/3.5) responden directamente, sin paso <think>",
+  "settingsModelSampling": "Muestreo del propio modelo",
+  "settingsModelSamplingHint": "Si el archivo recomienda una temperatura, se usa esa; los controles de arriba son para los demás",
   "settingsEngineSection": "Motor",
   "settingsEngineFlags": "Opciones del motor (avanzado)",
   "settingsEngineFlagsHint": "Un CMF_KEY=value por línea, aplicado al cargar el modelo. Vacío = valores predeterminados.",
@@ -319,5 +321,8 @@
   "reportedReplyShow": "Mostrar",
   "reportedReplyHide": "Ocultar",
   "chatReasoning": "Razonamiento",
-  "chatThinking": "Pensando…"
+  "chatThinking": "Pensando…",
+  "statsFirstToken": "primer token {seconds} s",
+  "@statsFirstToken": {"placeholders": {"seconds": {"type": "String"}}},
+  "toolNotRun": "El modelo pide esta herramienta; la aplicación no la ejecuta."
 }

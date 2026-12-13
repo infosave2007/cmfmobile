@@ -146,7 +146,7 @@
       }
     }
   },
-  "settingsThreadsHint": "«Авто» подбирает размер пула под кластер больших ядер, на который движок пиннит воркеров; лишние потоки только добавляют ожидание. Применяется при следующей загрузке модели.",
+  "settingsThreadsHint": "Сколько потоков считает. «Авто» занимает большие ядра, по потоку на ядро; лишние потоки только ждут друг друга. Применится при следующей загрузке модели.",
   "settingsUseGpu": "Использовать GPU (Vulkan/Metal)",
   "settingsUseGpuHint": "Использовать GPU телефона для чат-моделей — после следующей загрузки. Первый запуск может занять несколько минут для компиляции и кеширования шейдеров. CMF Decision на телефоне пока работает на CPU.",
   "settingsUseGpuNeedsBackend": "Нужна сборка движка с бэкендом Vulkan/Metal — см. native/TUNING.md.",
@@ -160,6 +160,8 @@
   "settingsNpuUnavailable": "NPU: недоступен на этом устройстве — {error}",
   "settingsDisableThinking": "Отключить рассуждения",
   "settingsDisableThinkingHint": "Модели с рассуждением (Qwen3/3.5) отвечают сразу, без блока <think>",
+  "settingsModelSampling": "Выборка из файла модели",
+  "settingsModelSamplingHint": "Если файл рекомендует температуру, берётся она; ползунки выше — для остальных моделей",
   "settingsEngineSection": "Движок",
   "settingsEngineFlags": "Флаги движка (для опытных)",
   "settingsEngineFlagsHint": "По одному CMF_KEY=value в строке. Параметры применятся при загрузке модели. Пусто — значения по умолчанию.",
@@ -319,5 +321,8 @@
   "reportedReplyShow": "Показать",
   "reportedReplyHide": "Скрыть",
   "chatReasoning": "Рассуждения",
-  "chatThinking": "Думает…"
+  "chatThinking": "Думает…",
+  "statsFirstToken": "первый токен {seconds} с",
+  "@statsFirstToken": {"placeholders": {"seconds": {"type": "String"}}},
+  "toolNotRun": "Модель просит этот инструмент; приложение его не запускает."
 }

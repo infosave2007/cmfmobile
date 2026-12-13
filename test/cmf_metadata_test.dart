@@ -1,4 +1,5 @@
 import 'package:cmf_mobile/data/models/cmf_metadata.dart';
+import 'package:cmf_mobile/data/services/cmf_format.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 CmfMetadata _meta({int requiredFeatures = 1, List<String> skills = const []}) =>
@@ -39,6 +40,21 @@ void main() {
     test('a decision file is never a skill', () {
       expect(_meta(requiredFeatures: 0x800 | 0x40).isSkill, isFalse);
       expect(_meta(requiredFeatures: 0x800 | 0x40).isDecision, isTrue);
+    });
+
+    test('Turbo rows and sampling come from the header', () {
+      final host = {'window': 512, 'sinks': 4, 'shared': 256, 'own': 512};
+      expect(cmfHeaderFixedRows({'provenance': {'o1_host': host}}), 1284);
+      expect(cmfHeaderFixedRows({'provenance': {'o1_host': {...host}..remove('own')}}), 0);
+      expect(cmfHeaderFixedRows({'provenance': {'tool': 'cortiq convert'}}), 0);
+      expect(
+        cmfHeaderSampling({
+          'provenance': {
+            'sampling': {'temperature': 0.0, 'repetition_penalty': 1, 'loop_stop': true},
+          },
+        }),
+        {'temperature': 0.0, 'repetition_penalty': 1.0},
+      );
     });
 
     test('round-trips through json', () {

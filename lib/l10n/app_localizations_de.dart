@@ -476,7 +476,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settingsThreadsHint =>
-      '„Automatisch“ richtet den Pool nach dem Big-Core-Cluster aus, an den die Engine ihre Worker bindet; mehr Threads erzeugen nur Wartezeit. Wird beim nächsten Laden des Modells angewendet.';
+      'Wie viele Threads rechnen. Auto belegt die großen Kerne, ein Thread je Kern; mehr Threads warten nur aufeinander. Gilt ab dem nächsten Laden.';
 
   @override
   String get settingsUseGpu => 'GPU verwenden (Vulkan/Metal)';
@@ -526,6 +526,13 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get settingsDisableThinkingHint =>
       'Reasoning-Modelle (Qwen3/3.5) antworten direkt, ohne <think>-Schritt';
+
+  @override
+  String get settingsModelSampling => 'Sampling aus der Modelldatei';
+
+  @override
+  String get settingsModelSamplingHint =>
+      'Empfiehlt die Datei eine Temperatur, gilt diese; die Regler oben gelten für die übrigen Modelle';
 
   @override
   String get settingsEngineSection => 'Engine';
@@ -1081,4 +1088,13 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get chatThinking => 'Denkt nach…';
+
+  @override
+  String statsFirstToken(String seconds) {
+    return 'erstes Token $seconds s';
+  }
+
+  @override
+  String get toolNotRun =>
+      'Das Modell fordert dieses Werkzeug an; die App führt es nicht aus.';
 }

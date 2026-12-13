@@ -74,6 +74,34 @@ bool cmfHeaderIsCompanion(Map<String, dynamic> header) {
   return false;
 }
 
+/// Rows per layer a Turbo file keeps on the CPU (docs/TURBO_CPU.md of the
+/// engine): the sum of `o1_host`'s four counts in the header's provenance,
+/// or 0 when the file has none or the entry is incomplete — the engine then
+/// keeps the whole K/V too.
+int cmfHeaderFixedRows(Map<String, dynamic> header) {
+  final provenance = header['provenance'];
+  final host = provenance is Map ? provenance['o1_host'] : null;
+  if (host is! Map) return 0;
+  var rows = 0;
+  for (final key in const ['window', 'sinks', 'shared', 'own']) {
+    final n = host[key];
+    if (n is! int || n < 0) return 0;
+    rows += n;
+  }
+  return rows;
+}
+
+/// The sampling a file recommends in `provenance.sampling`: its numbers.
+Map<String, double> cmfHeaderSampling(Map<String, dynamic> header) {
+  final provenance = header['provenance'];
+  final sampling = provenance is Map ? provenance['sampling'] : null;
+  if (sampling is! Map) return const {};
+  return {
+    for (final e in sampling.entries)
+      if (e.value is num) '${e.key}': (e.value as num).toDouble(),
+  };
+}
+
 /// CMF v2 binary format (see cmfpublic/docs/CMF_V2_SPEC.md).
 ///
 /// Envelope: 128 bytes fixed.
@@ -367,6 +395,8 @@ class CmfReader {
         requiredFeatures: env.requiredFeatures,
         skills: cmfHeaderSkills(header),
         companion: cmfHeaderIsCompanion(header) || cmfPathIsCompanion(path),
+        fixedRows: cmfHeaderFixedRows(header),
+        sampling: cmfHeaderSampling(header),
       );
     } finally {
       await raf.close();

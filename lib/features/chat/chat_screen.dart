@@ -12,7 +12,9 @@ import 'package:record/record.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/util/formats.dart';
+import '../../core/util/plain_math.dart';
 import '../../core/util/reasoning.dart';
+import '../../core/util/tool_steps.dart';
 import '../../core/util/wav.dart';
 import '../../data/models/chat.dart';
 import '../../data/models/companion.dart';
@@ -751,19 +753,23 @@ class _AssistantReply extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final parts = splitReasoning(content);
-    if (parts.reasoning == null) {
-      return MarkdownBody(data: parts.answer, selectable: true);
+    final tools = splitTools(parts.answer);
+    if (parts.reasoning == null && tools.steps.isEmpty) {
+      return MarkdownBody(data: plainMath(parts.answer), selectable: true);
     }
-    final hasAnswer = parts.answer.trim().isNotEmpty;
+    final hasAnswer = tools.text.trim().isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         // A reply that is all reasoning (the token limit hit before the
         // answer) opens it: otherwise the bubble would look empty.
-        _ReasoningSection(
-            text: parts.reasoning!, initiallyExpanded: !hasAnswer),
-        if (hasAnswer) MarkdownBody(data: parts.answer, selectable: true),
+        if (parts.reasoning != null)
+          _ReasoningSection(
+              text: parts.reasoning!,
+              initiallyExpanded: !hasAnswer && tools.steps.isEmpty),
+        for (final step in tools.steps) _ToolStepRow(step: step),
+        if (hasAnswer) MarkdownBody(data: plainMath(tools.text), selectable: true),
       ],
     );
   }
@@ -801,14 +807,61 @@ class _StreamingReply extends StatelessWidget {
         ],
       );
     }
-    if (parts.reasoning == null) return Text(parts.answer);
+    final tools = splitTools(parts.answer);
+    if (parts.reasoning == null && tools.steps.isEmpty && !tools.open) {
+      return Text(plainMath(parts.answer));
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        _ReasoningSection(text: parts.reasoning!),
-        Text(parts.answer),
+        if (parts.reasoning != null) _ReasoningSection(text: parts.reasoning!),
+        for (final step in tools.steps) _ToolStepRow(step: step),
+        if (tools.text.isNotEmpty) Text(plainMath(tools.text)),
       ],
+    );
+  }
+}
+
+/// One tool call of a reply: what was asked and what came back. The runtime
+/// runs `calc` and `table`; another call is the model's wish, shown as such.
+class _ToolStepRow extends StatelessWidget {
+  const _ToolStepRow({required this.step});
+
+  final ToolStep step;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final result = step.result;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            switch (step.name) {
+              'calc' => Icons.calculate_outlined,
+              'table' => Icons.table_chart_outlined,
+              _ => Icons.build_outlined,
+            },
+            size: 16,
+            color: scheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: SelectableText(
+              result != null
+                  ? '${step.name}: ${step.summary} → $result'
+                  : '${step.name}: ${step.summary}\n'
+                        '${AppLocalizations.of(context).toolNotRun}',
+              style: AppTheme.mono(context,
+                  size: 12, color: scheme.onSurfaceVariant),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -981,7 +1034,12 @@ class _StatsLine extends StatelessWidget {
             '${(stats.latencyMs / 1000).toStringAsFixed(1)}s',
             '↑${formatCount(stats.promptTokens)}',
             '↓${formatCount(stats.completionTokens)}',
-            l.statsTokensPerSecond(stats.tokensPerSecond.toStringAsFixed(1)),
+            // The speed of writing; reading a long prompt is its own number.
+            l.statsTokensPerSecond(
+                stats.decodeTokensPerSecond.toStringAsFixed(1)),
+            if ((stats.firstTokenMs ?? 0) >= 1000)
+              l.statsFirstToken(
+                  (stats.firstTokenMs! / 1000).toStringAsFixed(1)),
             if (stats.finishReason == 'length') l.statsFinishLength,
           ];
     return Text(parts.join(' · '), style: style);

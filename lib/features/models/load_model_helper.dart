@@ -13,7 +13,10 @@ Future<void> loadModelWithMemoryCheck(
   WidgetRef ref,
   LocalModel model,
 ) async {
-  final check = await ref.read(deviceResourcesProvider).checkFit(model);
+  final check = await ref.read(deviceResourcesProvider).checkFit(
+        model,
+        gpu: ref.read(settingsProvider).value?.useGpu ?? false,
+      );
   if (!context.mounted) return;
 
   if (!check.fits) {

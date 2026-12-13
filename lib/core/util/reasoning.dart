@@ -1,3 +1,5 @@
+import 'tool_steps.dart';
+
 /// A model reply split into its reasoning and its answer.
 ///
 /// Reasoning models write their thinking before the answer and close it
@@ -67,6 +69,11 @@ ReplyParts splitReasoning(String text) {
   return ReplyParts(answer: text);
 }
 
-/// The answer alone: what goes back to the model as conversation history
-/// and what Copy puts on the clipboard.
-String replyAnswer(String text) => splitReasoning(text).answer;
+/// The answer alone, without the reasoning and the tool calls: what goes back
+/// to the model as conversation history and what Copy puts on the clipboard.
+/// A reply that is nothing but a call keeps it.
+String replyAnswer(String text) {
+  final answer = splitReasoning(text).answer;
+  final tools = splitTools(answer);
+  return tools.text.isEmpty ? answer : tools.text;
+}

@@ -474,7 +474,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get settingsThreadsHint =>
-      '«Авто» подбирает размер пула под кластер больших ядер, на который движок пиннит воркеров; лишние потоки только добавляют ожидание. Применяется при следующей загрузке модели.';
+      'Сколько потоков считает. «Авто» занимает большие ядра, по потоку на ядро; лишние потоки только ждут друг друга. Применится при следующей загрузке модели.';
 
   @override
   String get settingsUseGpu => 'Использовать GPU (Vulkan/Metal)';
@@ -524,6 +524,13 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get settingsDisableThinkingHint =>
       'Модели с рассуждением (Qwen3/3.5) отвечают сразу, без блока <think>';
+
+  @override
+  String get settingsModelSampling => 'Выборка из файла модели';
+
+  @override
+  String get settingsModelSamplingHint =>
+      'Если файл рекомендует температуру, берётся она; ползунки выше — для остальных моделей';
 
   @override
   String get settingsEngineSection => 'Движок';
@@ -1076,4 +1083,13 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get chatThinking => 'Думает…';
+
+  @override
+  String statsFirstToken(String seconds) {
+    return 'первый токен $seconds с';
+  }
+
+  @override
+  String get toolNotRun =>
+      'Модель просит этот инструмент; приложение его не запускает.';
 }

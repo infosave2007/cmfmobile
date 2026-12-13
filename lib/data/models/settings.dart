@@ -12,6 +12,7 @@ class AppSettings {
     this.threads = 0,
     this.engineFlags = '',
     this.disableThinking = false,
+    this.modelSampling = true,
     this.serverPort = 8080,
     this.serverAuthEnabled = false,
     this.serverToken = '',
@@ -45,6 +46,10 @@ class AppSettings {
   /// Disable the model's reasoning/thinking pass (Qwen3/3.5): answer directly
   /// instead of emitting a `<think>` block. Applied to every generation.
   final bool disableThinking;
+
+  /// A file that recommends its sampling (`CmfMetadata.sampling`) is run with
+  /// it, and [temperature] and [topP] are for the others. Off: always these.
+  final bool modelSampling;
   final int serverPort;
   final bool serverAuthEnabled;
   final String serverToken;
@@ -78,6 +83,7 @@ class AppSettings {
     int? threads,
     String? engineFlags,
     bool? disableThinking,
+    bool? modelSampling,
     int? serverPort,
     bool? serverAuthEnabled,
     String? serverToken,
@@ -98,6 +104,7 @@ class AppSettings {
         threads: threads ?? this.threads,
         engineFlags: engineFlags ?? this.engineFlags,
         disableThinking: disableThinking ?? this.disableThinking,
+        modelSampling: modelSampling ?? this.modelSampling,
         serverPort: serverPort ?? this.serverPort,
         serverAuthEnabled: serverAuthEnabled ?? this.serverAuthEnabled,
         serverToken: serverToken ?? this.serverToken,

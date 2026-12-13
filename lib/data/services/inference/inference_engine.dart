@@ -10,6 +10,8 @@ class GenerationRequest {
     this.maxTokens = 1024,
     this.task,
     this.disableThinking = false,
+    this.raw = false,
+    this.builtinTools = false,
   });
 
   final List<ChatMessage> messages;
@@ -24,6 +26,14 @@ class GenerationRequest {
   /// with `enable_thinking=false` so the model answers directly with no
   /// `<think>` block. Honored by the native engine ≥ 0.4.1.
   final bool disableThinking;
+
+  /// The single message is the whole prompt, turns and all: no chat template
+  /// is put around it (`/v1/completions`).
+  final bool raw;
+
+  /// The runtime answers the model's `calc` and `table` calls itself and the
+  /// model goes on from the result.
+  final bool builtinTools;
 }
 
 /// A streamed generation event. [delta] carries new text; the last event

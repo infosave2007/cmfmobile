@@ -24,7 +24,9 @@ import 'inference_engine.dart';
 //   int32_t     cortiq_complete(h, prompt, max_tokens, cb, user);
 //   int32_t     cortiq_set_options(h, options_json);  — partial JSON,
 //               keys: temperature top_p top_k repetition_penalty min_p
-//               seed greedy; sticky per handle
+//               seed greedy enable_thinking builtin_tools; sticky per handle
+//   const char* cortiq_last_route(h);  — who answered, JSON
+//   const char* cortiq_last_tools(h);  — what calc and table did, JSON
 // Callbacks fire synchronously on the calling thread and the call blocks,
 // so generation runs in a worker isolate; cancellation is a shared byte in
 // native memory that the callback checks (returning false stops decoding).
@@ -340,7 +342,9 @@ class NativeCortiqEngine extends InferenceEngine {
     final info = _executionInfo();
     if (info != null) {
       final parts = <String>[
-        if (info['threads'] case final int n when n > 0) '$n threads',
+        // The runtime counts its workers; the calling thread computes too.
+        if (info['threads'] case final int n when n > 0)
+          '${n > 1 ? n + 1 : n} threads',
         if (info['simd'] case final String s when s.isNotEmpty) s,
         if (info['gpu_backend'] == true) 'gpu',
       ];
@@ -348,7 +352,9 @@ class NativeCortiqEngine extends InferenceEngine {
       return base;
     }
     final pool = _poolThreads;
-    return pool == null ? base : '$base · $pool threads';
+    return pool == null
+        ? base
+        : '$base · ${pool > 1 ? pool + 1 : pool} threads';
   }
 
   /// The runtime's own account of how it will execute, or null before
@@ -388,14 +394,15 @@ class NativeCortiqEngine extends InferenceEngine {
     await unload();
     // The pool is built inside cortiq_load and lives as long as the handle,
     // so all of this has to be set before the call, not before the
-    // generation. From 0.5.30 the thread count has a proper entry point —
-    // and the engine's own auto-sizing knows the big cluster better than we
-    // do (it reads cpu_capacity with a max-frequency fallback), so on auto
-    // we hand the decision over rather than second-guessing it.
+    // generation. From 0.5.30 the thread count has a proper entry point. It
+    // counts workers, and the engine's own choice forgets the calling thread
+    // (see [EngineTuning]), so on auto the app sizes the pool too wherever it
+    // can tell the big cores apart.
     final setThreads = _setThreads;
     if (setThreads != null) {
-      setThreads(threads);
-      _poolThreads = threads > 0 ? threads : null;
+      final workers = EngineTuning.workersFor(threads);
+      setThreads(workers);
+      _poolThreads = workers > 0 ? workers : null;
       // threads: null — sized natively above; this also clears a CMF_THREADS
       // an older runtime may have been given.
       EngineTuning.apply(threads: null, flags: engineFlags);
@@ -623,12 +630,25 @@ class NativeCortiqEngine extends InferenceEngine {
         ChatRole.system => 'System',
         ChatRole.user => 'User',
         ChatRole.assistant => 'Assistant',
+        ChatRole.tool => 'Tool',
       };
       buffer.writeln('$label: ${m.content}');
       buffer.writeln();
     }
     buffer.write('Assistant:');
     return buffer.toString();
+  }
+
+  /// A non-empty JSON object, or null for `{}` and anything else.
+  static Map<String, dynamic>? _jsonObject(String text) {
+    try {
+      final decoded = jsonDecode(text);
+      return decoded is Map<String, dynamic> && decoded.isNotEmpty
+          ? decoded
+          : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   void _applyOptions(GenerationRequest request) {
@@ -642,6 +662,8 @@ class NativeCortiqEngine extends InferenceEngine {
       // setting back on must actually stick). Ignored by pre-0.4.1 libraries
       // (unknown key), and by non-reasoning chat templates.
       'enable_thinking': !request.disableThinking,
+      // Mobile runtime >= 0.9.43: `calc` and `table` calls are answered there.
+      'builtin_tools': request.builtinTools,
     });
     final ptr = json.toNativeUtf8();
     try {
@@ -700,6 +722,7 @@ class NativeCortiqEngine extends InferenceEngine {
     final done = Completer<void>();
     final receivePort = ReceivePort();
     var completionTokens = 0;
+    int? firstTokenMs;
     var cycleStart = DateTime.now();
     void fail(String message) {
       if (done.isCompleted) return;
@@ -713,26 +736,27 @@ class NativeCortiqEngine extends InferenceEngine {
       switch (message) {
         case final String token:
           completionTokens++;
+          firstTokenMs ??= DateTime.now().difference(started).inMilliseconds;
           controller.add(GenerationEvent(delta: token));
           if (completionTokens % _hintCycle == 0) {
             final now = DateTime.now();
             PerformanceHint.report(now.difference(cycleStart));
             cycleStart = now;
           }
-        case ('done', final int count, final String route):
+        case (
+          'done',
+          final int count,
+          final String route,
+          final String tools,
+        ):
           final elapsed = DateTime.now().difference(started);
           final tokens = count >= 0 ? count : completionTokens;
           // The runtime's routing decision (`x_cortiq_route`): on a hit the
           // reply is a lookup record word for word and count is 0.
-          String? recordId;
-          try {
-            final decoded = jsonDecode(route);
-            if (decoded is Map && decoded['lookup_hit'] == true) {
-              recordId = decoded['target']?.toString();
-            }
-          } catch (_) {
-            recordId = null;
-          }
+          final decided = _jsonObject(route);
+          final recordId = decided?['lookup_hit'] == true
+              ? decided!['target']?.toString()
+              : null;
           controller.add(
             GenerationEvent(
               done: true,
@@ -746,6 +770,9 @@ class NativeCortiqEngine extends InferenceEngine {
                 finishReason: cancelFlag.value != 0 ? 'cancelled' : 'stop',
                 taskUsed: request.task,
                 recordId: recordId,
+                firstTokenMs: firstTokenMs,
+                route: decided,
+                tools: _jsonObject(tools),
               ),
             ),
           );
@@ -783,8 +810,11 @@ class NativeCortiqEngine extends InferenceEngine {
           handleAddress: _handle.address,
           cancelFlagAddress: cancelFlag.address,
           messagesJson: messagesJson,
-          fallbackPrompt: renderPrompt(request.messages),
+          fallbackPrompt: request.raw
+              ? request.messages.single.content
+              : renderPrompt(request.messages),
           maxTokens: request.maxTokens,
+          raw: request.raw,
         ),
       );
     } catch (e) {
@@ -1031,6 +1061,7 @@ class _GenArgs {
     required this.messagesJson,
     required this.fallbackPrompt,
     required this.maxTokens,
+    this.raw = false,
   });
 
   final SendPort sendPort;
@@ -1039,6 +1070,9 @@ class _GenArgs {
   final String messagesJson;
   final String fallbackPrompt;
   final int maxTokens;
+
+  /// [fallbackPrompt] is the whole prompt, sent as it is.
+  final bool raw;
 }
 
 // Long-lived generation worker: streams tokens from the blocking generate
@@ -1062,6 +1096,21 @@ void _generateWorker(SendPort handshake) {
     // pre-0.3.10 library: only the single-turn entry point exists
     gen = lib.lookupFunction<_GenNative, _GenDart>('cortiq_chat');
     multiTurn = false;
+  }
+  _GenDart? complete;
+  try {
+    complete = lib.lookupFunction<_GenNative, _GenDart>('cortiq_complete');
+  } catch (_) {
+    complete = null;
+  }
+  _LastRouteNative? lastTools;
+  try {
+    // Mobile runtime >= 0.9.43: what the built-in tools did.
+    lastTools = lib.lookupFunction<_LastRouteNative, _LastRouteNative>(
+      'cortiq_last_tools',
+    );
+  } catch (_) {
+    lastTools = null;
   }
   _LastRouteNative? lastRoute;
   try {
@@ -1127,7 +1176,10 @@ void _generateWorker(SendPort handshake) {
     final args = message as _GenArgs;
     final port = args.sendPort;
     try {
-      final payload = multiTurn ? args.messagesJson : args.fallbackPrompt;
+      final raw = args.raw && complete != null;
+      final payload = multiTurn && !raw
+          ? args.messagesJson
+          : args.fallbackPrompt;
       final cancelFlag = ffi.Pointer<ffi.Uint8>.fromAddress(
         args.cancelFlagAddress,
       );
@@ -1141,7 +1193,7 @@ void _generateWorker(SendPort handshake) {
 
       final payloadPtr = payload.toNativeUtf8();
       try {
-        final count = gen(
+        final count = (raw ? complete : gen)(
           ffi.Pointer.fromAddress(args.handleAddress),
           payloadPtr,
           args.maxTokens,
@@ -1156,7 +1208,12 @@ void _generateWorker(SendPort handshake) {
             final ptr = lastRoute(ffi.Pointer.fromAddress(args.handleAddress));
             if (ptr != ffi.nullptr) route = ptr.toDartString();
           }
-          port.send(('done', count, route));
+          var tools = '{}';
+          if (lastTools != null) {
+            final ptr = lastTools(ffi.Pointer.fromAddress(args.handleAddress));
+            if (ptr != ffi.nullptr) tools = ptr.toDartString();
+          }
+          port.send(('done', count, route, tools));
         }
       } finally {
         calloc.free(payloadPtr);
