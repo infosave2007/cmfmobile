@@ -65,6 +65,11 @@ def main():
             sys.exit(f'build {build} is not on the {source} track')
         live = releases('production')
         say(production_now=[{k: r.get(k) for k in ('name', 'versionCodes', 'status')} for r in live])
+        for draft in (r for r in live if r.get('status') == 'draft'):
+            # The new release takes the draft's place, so only an empty one may go.
+            if draft.get('versionCodes') or draft.get('releaseNotes') or draft.get('name'):
+                sys.exit(f'production has a draft with something in it: {draft}')
+            say(empty_draft_replaced=draft)
         codes = [int(c) for r in live for c in r.get('versionCodes', [])]
         if codes and max(codes) >= int(build):
             sys.exit(f'production already has build {max(codes)}')
