@@ -1,0 +1,6 @@
+• Turbo models: memory use stays fixed as the chat grows, and replies keep almost the same speed.
+• Faster on phones: long messages are read up to 3 times faster.
+• Embryo-340M does calculations and counts in tables right in its answer.
+• The model's reasoning no longer shows up as the answer.
+• Formulas are shown as plain text.
+• The clock and battery are visible on the light theme.

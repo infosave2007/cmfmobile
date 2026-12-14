@@ -11,9 +11,35 @@ on:
         description: "Трек Play: internal | alpha | beta | production"
         required: true
         default: "internal"
+      promote:
+        description: "Не собирать: выпустить уже загруженную сборку build_number для всех"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Вместе с promote: только проверить, ничего не выпускать"
+        type: boolean
+        default: false
 
 jobs:
+  promote:
+    if: ${{ inputs.promote }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Release the uploaded build to everyone
+        env:
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/store"
+          "$RUNNER_TEMP/store/bin/pip" install -q -r scripts/store-requirements.txt
+          "$RUNNER_TEMP/store/bin/python" scripts/promote_google.py
+
   build-and-upload:
+    if: ${{ !inputs.promote }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
