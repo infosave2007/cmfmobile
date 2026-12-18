@@ -7,6 +7,8 @@
 
 **Запускайте локальные AI-модели на телефоне. Раздавайте их в сеть. Конвертируйте прямо с Hugging Face.**
 
+[![cortiq-core downloads](https://img.shields.io/crates/d/cortiq-core?label=cortiq-core%20downloads&color=2ea44f&logo=rust)](https://crates.io/crates/cortiq-core)
+[![Model downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Finfosave2007%2Fcmf%2Fbadges%2Fmodel-downloads.json)](https://huggingface.co/infosave)
 [![Flutter](https://img.shields.io/badge/Flutter-3.44-02569B?logo=flutter)](https://flutter.dev)
 [![Platforms](https://img.shields.io/badge/платформы-Android%20%7C%20iOS-brightgreen)]()
 [![License](https://img.shields.io/badge/лицензия-Apache--2.0-blue)](LICENSE)
