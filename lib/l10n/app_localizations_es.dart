@@ -48,6 +48,41 @@ class AppLocalizationsEs extends AppLocalizations {
   String get copiedToClipboard => 'Copiado al portapapeles';
 
   @override
+  String get oneCopy => 'Copia personal de CMF';
+
+  @override
+  String get oneCard => 'Ficha';
+
+  @override
+  String get oneTool => 'Herramienta';
+
+  @override
+  String get oneQuestion => 'Pregunta exacta';
+
+  @override
+  String get oneAnswer => 'Respuesta';
+
+  @override
+  String get oneToolName => 'Nombre de la herramienta (solo propuesta)';
+
+  @override
+  String get oneArgument => 'Nombre del argumento de texto';
+
+  @override
+  String get oneDescription => 'Descripción';
+
+  @override
+  String get oneConsent =>
+      'Acepto guardar una copia completa sin cifrar. Quien tenga acceso al archivo o al servidor podrá leerla. No guardes secretos.';
+
+  @override
+  String get oneError =>
+      'No se pudo guardar. Revisa el espacio disponible, la longitud de los campos y las preguntas o nombres duplicados.';
+
+  @override
+  String get oneReady => 'Selecciona la nueva copia en Modelos para usarla.';
+
+  @override
   String get chatEmptyTitle => 'Inicia una conversación';
 
   @override

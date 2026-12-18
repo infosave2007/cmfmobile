@@ -5,6 +5,7 @@ import '../../core/providers.dart';
 import '../../core/util/formats.dart';
 import '../../l10n/app_localizations.dart';
 import '../models/load_model_helper.dart';
+import 'one_copy_dialog.dart';
 
 void showModelPickerSheet(BuildContext context, WidgetRef ref) {
   final parentContext = context;
@@ -103,6 +104,7 @@ void showModelPickerSheet(BuildContext context, WidgetRef ref) {
               if (engineState.loadedModel != null &&
                   !engineState.isLoading) ...[
                 const Divider(height: 8),
+                OneCopyTile(model: engineState.loadedModel!),
                 ListTile(
                   leading: const Icon(Icons.eject_outlined),
                   title: Text(l.modelsUnload),

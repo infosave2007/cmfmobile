@@ -333,3 +333,45 @@ LFM3-1.7B q4tp, the same 296-token text: 17.3-17.5 s per answer with the CPU,
 12.5 s with the NPU (14.7 s for the first prompt after loading, which copies
 the weights); the prompt is read at about 36 tokens/s instead of 23. Phones without Hexagon (MediaTek, Exynos, Tensor) show the module as
 unavailable.
+
+### Embryo ONE: integration checks
+
+Use the actual app runtime (not the upstream desktop ABI). Exports
+`cortiq_one_info` and `cortiq_one_export` are for a live text handle only,
+one call at a time. Copy the returned JSON before calling another getter.
+Writes are independent of chat, limited to new single-file models and
+require explicit approval in the local app UI. There is no HTTP write API.
+Do not use this append-only mechanism to erase sensitive data.
+
+From `native/runtime`, set `M` to the absolute path of the original ONE CMF
+(SHA-256 `b361131639ba97fdee52812f05f8373ac279b81a5fd5613533364383b8b34e37`):
+
+```sh
+cargo test --locked --release --lib
+cargo build --locked --release --examples
+python3 examples/one_checks.py "${CARGO_TARGET_DIR:-target}/release/examples/agent_smoke" "$M"
+"${CARGO_TARGET_DIR:-target}/release/examples/one_export_smoke" "$M"
+```
+
+Before store rollout repeat in a physical Android and iOS build: open the
+file offline, try the commands in the README, save a fact and a schema
+to successive copies, reopen after force quit, confirm a second write
+cannot overwrite the first, test cancellation/low storage, then switch to
+a non-ONE model. Check that no ONE menu appears for older models and that
+the original model, STT and decision paths still load.
+
+The optional Flutter/FFI integration test reads metadata, exports a fact
+during unload, reopens, adds a tool to another copy, and checks both on
+reload. From the app root on a host with the native library built:
+
+```sh
+CMF_GPU=0 CORTIQ_FFI_LIB=/absolute/path/libcortiq_ffi.dylib ONE_CMF="$M" \
+  flutter test --no-pub tool/one_native_test.dart
+```
+
+The library proposes slash commands as JSON text (`executed:false`),
+not as permission to perform a host action. It does not reinterpret
+unsupported function names, guess missing table rows or validate a model’s
+proposed command line. For release testing include new inputs beyond the
+three built-in checks. An unsupported tool name, a mistaken row or a wrong
+filename in a terminal proposal are still possible.

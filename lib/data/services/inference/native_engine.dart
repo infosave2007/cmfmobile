@@ -83,6 +83,8 @@ typedef _SetPeerNative = ffi.Int32 Function(ffi.Pointer<Utf8>);
 typedef _SetPeerDart = int Function(ffi.Pointer<Utf8>);
 typedef _PeerStatsNative = ffi.Pointer<Utf8> Function();
 typedef _LastRouteNative = ffi.Pointer<Utf8> Function(ffi.Pointer<ffi.Void>);
+typedef _OneExport =
+    ffi.Pointer<Utf8> Function(ffi.Pointer<ffi.Void>, ffi.Pointer<Utf8>);
 typedef _SttTranscribeNative =
     ffi.Pointer<Utf8> Function(
       ffi.Pointer<ffi.Void>,
@@ -118,11 +120,58 @@ ffi.DynamicLibrary _openLibrary() {
   return ffi.DynamicLibrary.open(override ?? 'libcortiq_ffi.dylib');
 }
 
+// Called once, from the loader isolate. Do not send a decision or speech
+// handle to a chat ABI. Old libraries and ordinary models have no ONE menu.
+({int cards, int tools})? _oneInfo(
+  ffi.DynamicLibrary lib,
+  ffi.Pointer<ffi.Void> h,
+) {
+  if (!lib.providesSymbol('cortiq_one_info') ||
+      !lib.providesSymbol('cortiq_one_export')) {
+    return null;
+  }
+  final get = lib.lookupFunction<_LastRouteNative, _LastRouteNative>(
+    'cortiq_one_info',
+  );
+  final raw = get(h);
+  if (raw == ffi.nullptr) return null;
+  try {
+    if (jsonDecode(raw.toDartString()) case {
+      'version': 1,
+      'cards': int n,
+      'tools': int t,
+    }) {
+      return (cards: n, tools: t);
+    }
+  } on FormatException {
+    return null;
+  }
+  return null;
+}
+
+// Keep the closure free of engine state (FFI pointers cannot cross isolates).
+Future<void> _writeOne(int handle, String json) => Isolate.run(() {
+  final write = _openLibrary().lookupFunction<_OneExport, _OneExport>(
+    'cortiq_one_export',
+  );
+  final request = json.toNativeUtf8();
+  try {
+    final raw = write(ffi.Pointer<ffi.Void>.fromAddress(handle), request);
+    if (raw != ffi.nullptr) {
+      final result = jsonDecode(raw.toDartString());
+      if (result is Map && result['ok'] == true) return;
+    }
+    throw StateError('ONE export failed');
+  } finally {
+    calloc.free(request);
+  }
+});
+
 /// FFI binding to the cortiq runtime (CMF inference in Rust).
 ///
 /// Optional: when libcortiq_ffi is not bundled, [isAvailable] is false and
 /// the app falls back to [DemoEngine]. Build/bundling: native/README.md.
-class NativeCortiqEngine extends InferenceEngine {
+class NativeCortiqEngine extends InferenceEngine implements OneExporter {
   NativeCortiqEngine() {
     try {
       final lib = _openLibrary();
@@ -377,6 +426,30 @@ class NativeCortiqEngine extends InferenceEngine {
   LocalModel? get loadedModel => _loaded;
 
   @override
+  ({int cards, int tools})? get oneInfo => _unloading ? null : _info;
+  ({int cards, int tools})? _info;
+
+  @override
+  Future<void> exportOne(
+    LocalModel source,
+    String destination,
+    Map<String, Object> draft,
+  ) {
+    if (oneInfo == null ||
+        !identical(source, _loaded) ||
+        _handle == ffi.nullptr) {
+      return Future.error(StateError('ONE model changed or unloaded'));
+    }
+    final address = _handle.address;
+    final request = jsonEncode({...draft, 'out': destination});
+    // unload() waits for this queue before freeing the handle. A failed copy
+    // must reach the dialog but must not block the next generation/unload.
+    final job = _generations.then((_) => _writeOne(address, request));
+    _generations = job.catchError((Object _) {});
+    return job;
+  }
+
+  @override
   Future<void> loadModel(
     LocalModel model, {
     int threads = 0,
@@ -428,7 +501,7 @@ class NativeCortiqEngine extends InferenceEngine {
         : isSpeech
         ? 'cortiq_stt_load'
         : 'cortiq_load';
-    final address = await Isolate.run(() {
+    final (address, info) = await Isolate.run(() {
       final lib = _openLibrary();
       final load = lib.lookupFunction<_LoadNative, _LoadDart>(loadSymbol);
       final lastError = lib.lookupFunction<_LastErrorNative, _LastErrorNative>(
@@ -440,7 +513,10 @@ class NativeCortiqEngine extends InferenceEngine {
         if (handle == ffi.nullptr) {
           throw StateError('$loadSymbol: ${lastError().toDartString()}');
         }
-        return handle.address;
+        return (
+          handle.address,
+          isDecision || isSpeech ? null : _oneInfo(lib, handle),
+        );
       } finally {
         calloc.free(pathPtr);
       }
@@ -449,6 +525,7 @@ class NativeCortiqEngine extends InferenceEngine {
     _speech = isSpeech;
     _handle = ffi.Pointer.fromAddress(address);
     _loaded = model;
+    _info = info;
     // The pool exists only once a model is loaded, so this is the first
     // moment its real size is knowable — and on auto it is the only way to
     // know what the engine picked.
@@ -611,6 +688,7 @@ class NativeCortiqEngine extends InferenceEngine {
       _speech = false;
       _handle = ffi.nullptr;
       _loaded = null;
+      _info = null;
       _poolThreads = null;
       _workerIds = const [];
     }

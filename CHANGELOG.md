@@ -1,3 +1,9 @@
+# Unreleased — Embryo ONE
+
+- Add read-only chat cards, agent/table checks and fixed-feature FCD
+  replay from one CMF. A separate local action saves an approved fact
+  or tool schema in a verified new copy. No store version change.
+
 # 1.3.13 — Turbo models, Embryo's tools, faster on phones; Cortiq 0.9.44
 
 - Turbo models (SLM4ALL-v1, SmolLM2-360M and SmolLM2-1.7B in the Turbo

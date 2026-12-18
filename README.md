@@ -25,6 +25,29 @@ converter, and an OpenAI-compatible server speaking the CMF protocol.
 
 ## Features
 
+### Embryo-340M ONE (preview build)
+
+Download [the ONE model](https://huggingface.co/infosave/Embryo-340M-cmf/resolve/main/embryo-340m-one-q8_2f.cmf)
+and open it in Models. The app's native runtime reads **one CMF**, not the
+four original variants or separate Python assets. A current release without
+the ONE adapter can still run the base weights but won't provide these commands.
+
+- In local chat, try `Embryo guide` or `/one`. The latter lists the first 32
+  primary keys and registered tool schemas. `/one test` checks recall and
+  replays two FCD heads on **saved** features, not your chat text.
+- Send `/one check 1`, `/one check 2`, `/one check 3` separately to actually
+  run the three table tasks (expected: 611, 5, db.log). `/agent <task>` runs
+  a fresh single task on the supplied data. Local tools can calculate, read
+  a table or look up a manual card. No shell commands are executed.
+- In Chat, open the model picker → **Personal CMF copy**. Add a fact under an
+  exact question or a tool schema with one string argument. Confirm, then
+  load the new file. `/weather Paris` just proposes a call; the phone does
+  not install or run a weather service. The original stays unchanged.
+
+Allow space for a new full copy (about 680 MB for the first edit). Data is
+**plaintext**: anyone with file or server access may read it. Do not store
+secrets or share personal copies. No silent edits from chat or network calls.
+
 ### Decisions and an optional oracle
 
 Cortiq Mobile 1.3.3 supports **CMF Decision / Cortiq 0.8.54** alongside chat models.

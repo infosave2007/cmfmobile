@@ -54,6 +54,18 @@ class TranscriptionResult {
   final int elapsedMs;
 }
 
+/// Optional, local UI only. Not exposed to chat messages or the phone server.
+abstract interface class OneExporter {
+  ({int cards, int tools})? get oneInfo;
+
+  /// Create a new private model, never update or replace the loaded source.
+  Future<void> exportOne(
+    LocalModel source,
+    String destination,
+    Map<String, Object> draft,
+  );
+}
+
 /// Abstraction over the local inference runtime.
 ///
 /// [NativeCortiqEngine] binds to the cortiq-engine Rust runtime over FFI

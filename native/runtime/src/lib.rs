@@ -91,6 +91,7 @@ impl LookupRouter {
 }
 
 struct Ctx {
+    memory: Option<portable::Memory>,
     /// Kept so the network split can prove identity (`dir_hash`) and
     /// geometry to a peer without reopening the file.
     model: Arc<CmfModel>,
@@ -208,7 +209,16 @@ pub extern "C" fn cortiq_load(path: *const c_char) -> *mut c_void {
                 return std::ptr::null_mut();
             }
         };
+        let memory = match portable::Memory::read(&model.header) {
+            Ok(Some(m)) if model.header.shard.is_none() && model.verify().is_empty() => Some(m),
+            Ok(None) => None,
+            _ => {
+                set_error("invalid portable header, shard or tensor hash");
+                return std::ptr::null_mut();
+            }
+        };
         Box::into_raw(Box::new(Ctx {
+            memory,
             model,
             cancel: pipeline.cancel.clone(),
             pipeline: Mutex::new(pipeline),
@@ -453,6 +463,40 @@ fn run_generate_ids(
     user: *mut c_void,
 ) -> i32 {
     let ctx = unsafe { &*(handle as *const Ctx) };
+    if let Ok(mut g) = ctx.last_tools.lock() {
+        *g = "{}".to_string();
+    }
+    let mut input = input;
+    let mut manual = None;
+    if let Some(m) = ctx.memory.as_ref().filter(|_| !peer_configured()) {
+        let roles = ctx.model.header.provenance.as_ref().and_then(|p| p[portable::KEY].get("roles"));
+        let tools_on = ctx.builtin_tools.load(std::sync::atomic::Ordering::Relaxed);
+        match one::prepare(m, &input, tools_on, roles) {
+            Ok(one::Turn::Answer(target, answer)) => {
+                if let Ok(mut g) = ctx.last_route.lock() {
+                    *g = serde_json::json!({"target":target, "generated":false,
+                        "lookup_hit": target=="portable_card"}).to_string();
+                }
+                if let (Some(f), Ok(c)) = (cb, CString::new(answer)) {
+                    f(c.as_ptr(), user);
+                }
+                ctx.cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+                return 0;
+            }
+            Ok(one::Turn::Frame(prompt)) => {
+                input = GenInput::Raw(prompt);
+                manual = Some(m);
+            }
+            Ok(one::Turn::Chat) => {}
+            Err(e) => {
+                if let Ok(mut g) = ctx.last_route.lock() {
+                    *g = "{}".to_string();
+                }
+                set_error(&e);
+                return -1;
+            }
+        }
+    }
     match route_chat(ctx, &input) {
         Ok(Some(answer)) => {
             if let (Some(f), Ok(c)) = (cb, CString::new(answer.replace('\0', " "))) {
@@ -585,9 +629,6 @@ fn run_generate_ids(
             chat(&pipeline.tokenizer, &history, &mut rendered)
         }
     };
-    if let Ok(mut g) = ctx.last_tools.lock() {
-        *g = "{}".to_string();
-    }
     // A configured peer routes the whole generation through the layer
     // split. Same ids, same callback, same result shape — the caller
     // cannot tell except by the speed and the model it can now run.
@@ -631,6 +672,7 @@ fn run_generate_ids(
         };
         // As `cortiq serve` does it: the core goes on from the tool turns.
         let (text, more, done) = agent::rounds(
+            manual,
             prompt,
             res.text,
             &stopped,
@@ -1287,6 +1329,11 @@ pub extern "C" fn cortiq_peer_stats() -> *const c_char {
 }
 
 mod agent;
+mod one;
+mod one_export;
+mod portable;
+mod portable_roles;
+pub use one_export::{cortiq_one_export, cortiq_one_info};
 mod decision;
 mod npu;
 mod transcribe;

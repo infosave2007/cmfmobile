@@ -155,6 +155,7 @@ fn all_builtin(text: &str) -> bool {
 /// stream sees the call and its answer; it returns false to stop. Yields the
 /// tokens generated here and the last turn's text.
 pub(crate) fn rounds(
+    manual: Option<&crate::portable::Memory>,
     prompt: String,
     text: String,
     cancel: &AtomicBool,
@@ -163,10 +164,26 @@ pub(crate) fn rounds(
 ) -> Result<(String, usize, Tools), String> {
     let (mut so_far, mut text, mut tokens, mut done) = (prompt, text, 0, Tools::default());
     for _ in 0..ROUNDS {
-        if cancel.load(Ordering::Relaxed) || !all_builtin(&text) {
+        if cancel.load(Ordering::Relaxed) {
             break;
         }
-        let Some(round) = tools::round(&so_far, &text) else { break };
+        let round = if all_builtin(&text) {
+            let Some(r) = tools::round(&so_far, &text) else { break };
+            r
+        } else if let Some(m) = manual
+            && let [Some((name, args))] = tools::turn_calls(&text).as_slice()
+            && name == "lookup"
+            && let Some(q) = args.get("query").and_then(|s| s.as_str())
+            && q.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+            && let Some(card) = m.answer(&format!("manual {q}"))
+        {
+            tools::Round {
+                calls: vec![(name.clone(), args.clone(), card.to_string())],
+                tool_turns: format!("<|im_start|>tool\n<tool_response>\n{card}\n</tool_response><|im_end|>\n"),
+            }
+        } else {
+            break;
+        };
         let next = tools::continue_prompt(&so_far, &text, &round);
         done.transcript.push_str(&next[so_far.len()..]);
         let mut shown = String::new();
@@ -197,6 +214,7 @@ mod tests {
         let mut shown = String::new();
         let mut seen = String::new();
         let (text, n, done) = rounds(
+            None,
             PROMPT.into(),
             call.into(),
             &AtomicBool::new(false),
@@ -227,6 +245,7 @@ mod tests {
             "<tool_call>not json</tool_call>",
         ] {
             let (t, n, done) = rounds(
+                None,
                 PROMPT.into(),
                 text.into(),
                 &AtomicBool::new(false),
@@ -242,7 +261,7 @@ mod tests {
     fn a_model_that_keeps_calling_is_stopped() {
         let call = r#"<tool_call>{"name": "calc", "arguments": {"expression": "1+1"}}</tool_call>"#;
         let mut turns = 0;
-        rounds(PROMPT.into(), call.into(), &AtomicBool::new(false), &mut |_| true, &mut |_| {
+        rounds(None, PROMPT.into(), call.into(), &AtomicBool::new(false), &mut |_| true, &mut |_| {
             turns += 1;
             Ok((call.into(), 1))
         })
