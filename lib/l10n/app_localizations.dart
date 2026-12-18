@@ -186,6 +186,72 @@ abstract class AppLocalizations {
   /// **'Copied to clipboard'**
   String get copiedToClipboard;
 
+  /// No description provided for @oneCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal CMF copy'**
+  String get oneCopy;
+
+  /// No description provided for @oneCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Card'**
+  String get oneCard;
+
+  /// No description provided for @oneTool.
+  ///
+  /// In en, this message translates to:
+  /// **'Tool'**
+  String get oneTool;
+
+  /// No description provided for @oneQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Exact question'**
+  String get oneQuestion;
+
+  /// No description provided for @oneAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer'**
+  String get oneAnswer;
+
+  /// No description provided for @oneToolName.
+  ///
+  /// In en, this message translates to:
+  /// **'Tool name (proposal only)'**
+  String get oneToolName;
+
+  /// No description provided for @oneArgument.
+  ///
+  /// In en, this message translates to:
+  /// **'String argument name'**
+  String get oneArgument;
+
+  /// No description provided for @oneDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
+  String get oneDescription;
+
+  /// No description provided for @oneConsent.
+  ///
+  /// In en, this message translates to:
+  /// **'I agree to save a full, unencrypted copy. Anyone with file or server access may read it. Do not store secrets.'**
+  String get oneConsent;
+
+  /// No description provided for @oneError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save. Check storage, field lengths and duplicate names or questions.'**
+  String get oneError;
+
+  /// No description provided for @oneReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Select the new copy in Models to use it.'**
+  String get oneReady;
+
   /// No description provided for @chatEmptyTitle.
   ///
   /// In en, this message translates to:

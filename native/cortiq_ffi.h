@@ -115,6 +115,14 @@ const char *cortiq_last_route(void *handle);
  * Borrowed until the next JSON getter. */
 const char *cortiq_last_tools(void *handle);
 
+/* Borrowed thread-local JSON (copy before another getter). Chat handles only.
+ * Info: {} or {"version":1,"cards":N,"tools":M}. Export: a new absolute
+ * out path and either keys + text or name + argument + description.
+ * Requires explicit user approval; never forward a model/API request.
+ * Returns {"ok":true} or {"error":"..."}. Does not reload the handle. */
+const char *cortiq_one_info(void *handle);
+const char *cortiq_one_export(void *handle, const char *request_json);
+
 /* Partial sampler options as JSON — absent keys keep their current
  * values; applies to every later generate on this handle. Keys:
  * temperature, top_p, top_k, repetition_penalty, min_p, seed,

@@ -48,6 +48,42 @@ class AppLocalizationsFr extends AppLocalizations {
   String get copiedToClipboard => 'Copié dans le presse-papiers';
 
   @override
+  String get oneCopy => 'Copie CMF personnelle';
+
+  @override
+  String get oneCard => 'Fiche';
+
+  @override
+  String get oneTool => 'Outil';
+
+  @override
+  String get oneQuestion => 'Question exacte';
+
+  @override
+  String get oneAnswer => 'Réponse';
+
+  @override
+  String get oneToolName => 'Nom de l’outil (suggestion uniquement)';
+
+  @override
+  String get oneArgument => 'Nom du paramètre texte';
+
+  @override
+  String get oneDescription => 'Description';
+
+  @override
+  String get oneConsent =>
+      'J’accepte d’enregistrer une copie intégrale non chiffrée. Toute personne ayant accès au fichier ou au serveur pourra la lire. N’y enregistrez aucun secret.';
+
+  @override
+  String get oneError =>
+      'Échec de l’enregistrement. Vérifiez l’espace disponible, la longueur des champs et les noms ou questions en double.';
+
+  @override
+  String get oneReady =>
+      'Pour utiliser la copie, sélectionnez-la dans Modèles.';
+
+  @override
   String get chatEmptyTitle => 'Démarrez une conversation';
 
   @override

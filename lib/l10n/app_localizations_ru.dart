@@ -48,6 +48,42 @@ class AppLocalizationsRu extends AppLocalizations {
   String get copiedToClipboard => 'Скопировано в буфер обмена';
 
   @override
+  String get oneCopy => 'Личная копия CMF';
+
+  @override
+  String get oneCard => 'Карточка';
+
+  @override
+  String get oneTool => 'Инструмент';
+
+  @override
+  String get oneQuestion => 'Точный вопрос';
+
+  @override
+  String get oneAnswer => 'Ответ';
+
+  @override
+  String get oneToolName => 'Имя инструмента (только предложение вызова)';
+
+  @override
+  String get oneArgument => 'Имя строкового аргумента';
+
+  @override
+  String get oneDescription => 'Описание';
+
+  @override
+  String get oneConsent =>
+      'Согласен сохранить полную копию без шифрования. Данные доступны всем, у кого есть доступ к файлу или серверу. Не сохраняйте секреты.';
+
+  @override
+  String get oneError =>
+      'Не удалось сохранить. Проверьте свободное место, длину полей, повторы имён и вопросов.';
+
+  @override
+  String get oneReady =>
+      'Чтобы использовать копию, выберите её в разделе «Модели».';
+
+  @override
   String get chatEmptyTitle => 'Начните диалог';
 
   @override

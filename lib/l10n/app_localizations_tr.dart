@@ -48,6 +48,42 @@ class AppLocalizationsTr extends AppLocalizations {
   String get copiedToClipboard => 'Panoya kopyalandı';
 
   @override
+  String get oneCopy => 'Kişisel CMF kopyası';
+
+  @override
+  String get oneCard => 'Kart';
+
+  @override
+  String get oneTool => 'Araç';
+
+  @override
+  String get oneQuestion => 'Sorunun tam metni';
+
+  @override
+  String get oneAnswer => 'Yanıt';
+
+  @override
+  String get oneToolName => 'Araç adı (yalnızca öneri)';
+
+  @override
+  String get oneArgument => 'Metin bağımsız değişkeninin adı';
+
+  @override
+  String get oneDescription => 'Açıklama';
+
+  @override
+  String get oneConsent =>
+      'Tam ve şifrelenmemiş bir kopya kaydetmeyi kabul ediyorum. Dosyaya veya sunucuya erişebilen herkes okuyabilir. Gizli bilgileri kaydetmeyin.';
+
+  @override
+  String get oneError =>
+      'Kaydedilemedi. Boş alanı, alan uzunluklarını ve yinelenen adları veya soruları kontrol edin.';
+
+  @override
+  String get oneReady =>
+      'Yeni kopyayı kullanmak için Modeller bölümünden seçin.';
+
+  @override
   String get chatEmptyTitle => 'Bir sohbet başlatın';
 
   @override

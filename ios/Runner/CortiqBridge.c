@@ -21,6 +21,9 @@ extern int32_t cortiq_complete(void *handle, const char *prompt,
                                void *user);
 extern int32_t cortiq_set_options(void *handle, const char *options_json);
 extern const char *cortiq_last_route(void *handle);
+extern const char *cortiq_last_tools(void *handle);
+extern const char *cortiq_one_info(void *handle);
+extern const char *cortiq_one_export(void *handle, const char *request_json);
 extern void *cortiq_stt_load(const char *path);
 extern void cortiq_stt_free(void *handle);
 extern const char *cortiq_stt_transcribe(void *handle, const char *wav_path,
@@ -31,6 +34,8 @@ __attribute__((used)) const void *cortiq_ffi_keep[] = {
     (const void *)cortiq_load,          (const void *)cortiq_free,
     (const void *)cortiq_chat,          (const void *)cortiq_chat_messages,
     (const void *)cortiq_complete,      (const void *)cortiq_set_options,
-    (const void *)cortiq_last_route,    (const void *)cortiq_stt_load,
+    (const void *)cortiq_last_route,    (const void *)cortiq_last_tools,
+    (const void *)cortiq_one_info,      (const void *)cortiq_one_export,
+    (const void *)cortiq_stt_load,
     (const void *)cortiq_stt_free,      (const void *)cortiq_stt_transcribe,
 };

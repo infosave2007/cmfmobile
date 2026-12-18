@@ -34,3 +34,12 @@ the one at the first call.
 `npu.rs` is the app's NPU switch: `cortiq_set_npu`, `cortiq_npu_set_lib_dir` and
 `cortiq_npu_status` over `cortiq_engine::npu` (Android; elsewhere the status
 says `supported: false`).
+
+The standalone ONE header reader `src/portable.rs` and numerical replay
+`src/portable_roles.rs` are unchanged Apache-2.0 source from
+[infosave2007/cmf a1955a31](https://github.com/infosave2007/cmf/tree/a1955a31544587d75766a13317d6bd76905ac32a):
+`crates/cortiq-engine/src/portable.rs` and
+`crates/cortiq-cli/src/portable_roles.rs`. The mobile-specific
+`one.rs` and `one_export.rs` use the existing pinned engine, task lanes,
+chat handle, callbacks and cancellation. Do not replace this runtime with
+the desktop CLI or a generic cortiq-ffi binary.

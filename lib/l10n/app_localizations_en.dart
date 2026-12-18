@@ -48,6 +48,41 @@ class AppLocalizationsEn extends AppLocalizations {
   String get copiedToClipboard => 'Copied to clipboard';
 
   @override
+  String get oneCopy => 'Personal CMF copy';
+
+  @override
+  String get oneCard => 'Card';
+
+  @override
+  String get oneTool => 'Tool';
+
+  @override
+  String get oneQuestion => 'Exact question';
+
+  @override
+  String get oneAnswer => 'Answer';
+
+  @override
+  String get oneToolName => 'Tool name (proposal only)';
+
+  @override
+  String get oneArgument => 'String argument name';
+
+  @override
+  String get oneDescription => 'Description';
+
+  @override
+  String get oneConsent =>
+      'I agree to save a full, unencrypted copy. Anyone with file or server access may read it. Do not store secrets.';
+
+  @override
+  String get oneError =>
+      'Could not save. Check storage, field lengths and duplicate names or questions.';
+
+  @override
+  String get oneReady => 'Select the new copy in Models to use it.';
+
+  @override
   String get chatEmptyTitle => 'Start a conversation';
 
   @override

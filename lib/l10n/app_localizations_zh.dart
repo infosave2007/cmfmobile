@@ -48,6 +48,39 @@ class AppLocalizationsZh extends AppLocalizations {
   String get copiedToClipboard => '已复制到剪贴板';
 
   @override
+  String get oneCopy => '个人 CMF 副本';
+
+  @override
+  String get oneCard => '卡片';
+
+  @override
+  String get oneTool => '工具';
+
+  @override
+  String get oneQuestion => '确切问题';
+
+  @override
+  String get oneAnswer => '答案';
+
+  @override
+  String get oneToolName => '工具名称（仅建议调用）';
+
+  @override
+  String get oneArgument => '字符串参数名';
+
+  @override
+  String get oneDescription => '描述';
+
+  @override
+  String get oneConsent => '我同意保存完整的未加密副本。任何有权访问文件或服务器的人都可能读取其中的数据。请勿存储机密信息。';
+
+  @override
+  String get oneError => '无法保存。请检查存储空间、字段长度，以及名称或问题是否重复。';
+
+  @override
+  String get oneReady => '请在“模型”中选择新副本以使用它。';
+
+  @override
   String get chatEmptyTitle => '开始对话';
 
   @override

@@ -48,6 +48,42 @@ class AppLocalizationsDe extends AppLocalizations {
   String get copiedToClipboard => 'In die Zwischenablage kopiert';
 
   @override
+  String get oneCopy => 'Persönliche CMF-Kopie';
+
+  @override
+  String get oneCard => 'Karte';
+
+  @override
+  String get oneTool => 'Werkzeug';
+
+  @override
+  String get oneQuestion => 'Genauer Wortlaut der Frage';
+
+  @override
+  String get oneAnswer => 'Antwort';
+
+  @override
+  String get oneToolName => 'Werkzeugname (nur Vorschlag)';
+
+  @override
+  String get oneArgument => 'Name des Textparameters';
+
+  @override
+  String get oneDescription => 'Beschreibung';
+
+  @override
+  String get oneConsent =>
+      'Ich stimme einer vollständigen, unverschlüsselten Kopie zu. Wer Zugriff auf Datei oder Server hat, kann sie lesen. Keine Geheimnisse speichern.';
+
+  @override
+  String get oneError =>
+      'Speichern fehlgeschlagen. Speicherplatz, Feldlängen und doppelte Namen oder Fragen prüfen.';
+
+  @override
+  String get oneReady =>
+      'Die neue Kopie unter „Modelle“ auswählen, um sie zu verwenden.';
+
+  @override
   String get chatEmptyTitle => 'Starte eine Unterhaltung';
 
   @override
