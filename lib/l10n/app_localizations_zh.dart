@@ -1035,4 +1035,151 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get toolNotRun => '模型请求此工具，应用不会执行它。';
+
+  @override
+  String get memoryTitle => '模型记忆';
+
+  @override
+  String get memoryNote => '表格和答案以明文保存在模型文件中。删除或重新下载模型会将其清除。';
+
+  @override
+  String get memoryTables => '表格';
+
+  @override
+  String get memoryCards => '精确答案';
+
+  @override
+  String get memoryTeach => '教一个表格';
+
+  @override
+  String get memoryAddCard => '添加答案';
+
+  @override
+  String get memoryCardHint => '当消息与此问题完全一致时，模型会逐字给出此答案。';
+
+  @override
+  String get memoryCardQuestion => '问题';
+
+  @override
+  String get memoryCardAnswer => '答案';
+
+  @override
+  String get memoryLessonQuestion => '关于表格的问题';
+
+  @override
+  String get memoryLessonQuestionHint =>
+      '请用英语或俄语，例如：Which hall has the most seats?';
+
+  @override
+  String get memoryLessonTable => '表格（CSV）';
+
+  @override
+  String get memoryLessonTableHint =>
+      '表头包含 id 和两列。行名和列名使用拉丁字母，数值为不超过 1,000,000 的整数。';
+
+  @override
+  String get memoryNames => '如何称呼';
+
+  @override
+  String get memoryNamesHint => '为识别问题，模型需要两种语言的名称。四个名称必须互不相同。';
+
+  @override
+  String get memorySwap => '交换两列';
+
+  @override
+  String get memoryNameEntity => '一行代表什么';
+
+  @override
+  String memoryNameColumn(String column) {
+    return '列 $column';
+  }
+
+  @override
+  String memoryNameMul(String a, String b) {
+    return '$a × $b，合计';
+  }
+
+  @override
+  String get memoryCheck => '检查';
+
+  @override
+  String get memoryIsRight => '这个答案正确吗？';
+
+  @override
+  String get memoryYes => '正确，记住';
+
+  @override
+  String get memoryNo => '不正确';
+
+  @override
+  String get memoryReword => '未保存任何内容。请换一种说法并写明列名，然后重新检查。';
+
+  @override
+  String memoryNewWords(String words) {
+    return '它将理解的新词：$words';
+  }
+
+  @override
+  String get memoryUnread => '无法读懂该问题。请用简单的话询问某一列，不要附加条件。';
+
+  @override
+  String get memorySaved => '已保存到模型文件';
+
+  @override
+  String get memoryKnown => '模型已经知道了';
+
+  @override
+  String get memoryFailed => '保存失败';
+
+  @override
+  String memoryRemoveConfirm(String name) {
+    return '要从模型中移除“$name”吗？';
+  }
+
+  @override
+  String get memoryEraseWarning => '保存在此模型中的表格和答案将一并删除。';
+
+  @override
+  String get memoryReplaceTitle => '要替换模型吗？';
+
+  @override
+  String memoryReplaceBody(String name) {
+    return '设备上已有 $name。新文件不包含您添加的表格和答案。';
+  }
+
+  @override
+  String get memoryReplace => '替换';
+
+  @override
+  String get memoryUnknownTable => '模型没有学过这个表格，答案可能是猜测。';
+
+  @override
+  String get memoryTeachThis => '教这个表格';
+
+  @override
+  String get memoryPickColumn => '要统计什么？';
+
+  @override
+  String get memoryOpSum => '总计';
+
+  @override
+  String get memoryOpMax => '最大值';
+
+  @override
+  String get memoryOpMin => '最小值';
+
+  @override
+  String get memoryOpArgmax => '哪个最多';
+
+  @override
+  String get memoryOpArgmin => '哪个最少';
+
+  @override
+  String get statsCard => '精确答案';
+
+  @override
+  String get statsTable => '根据表格计算';
+
+  @override
+  String get statsNoAnswer => '无答案';
 }

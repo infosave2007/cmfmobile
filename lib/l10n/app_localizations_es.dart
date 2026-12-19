@@ -1096,4 +1096,158 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get toolNotRun =>
       'El modelo pide esta herramienta; la aplicación no la ejecuta.';
+
+  @override
+  String get memoryTitle => 'Memoria del modelo';
+
+  @override
+  String get memoryNote =>
+      'Las tablas y respuestas se guardan en el archivo del modelo como texto sin cifrar. Se borran al eliminar el modelo o descargarlo de nuevo.';
+
+  @override
+  String get memoryTables => 'Tablas';
+
+  @override
+  String get memoryCards => 'Respuestas exactas';
+
+  @override
+  String get memoryTeach => 'Enseñar una tabla';
+
+  @override
+  String get memoryAddCard => 'Añadir respuesta';
+
+  @override
+  String get memoryCardHint =>
+      'El modelo da esta respuesta palabra por palabra cuando el mensaje es exactamente esta pregunta.';
+
+  @override
+  String get memoryCardQuestion => 'Pregunta';
+
+  @override
+  String get memoryCardAnswer => 'Respuesta';
+
+  @override
+  String get memoryLessonQuestion => 'Pregunta sobre la tabla';
+
+  @override
+  String get memoryLessonQuestionHint =>
+      'En inglés o ruso, por ejemplo: Which hall has the most seats?';
+
+  @override
+  String get memoryLessonTable => 'Tabla (CSV)';
+
+  @override
+  String get memoryLessonTableHint =>
+      'La cabecera tiene id y dos columnas. Los nombres de filas y columnas van en letras latinas y los valores son enteros hasta 1 000 000.';
+
+  @override
+  String get memoryNames => 'Cómo llamarlo';
+
+  @override
+  String get memoryNamesHint =>
+      'Para reconocer las preguntas, el modelo necesita los nombres en ambos idiomas. Los cuatro deben ser distintos.';
+
+  @override
+  String get memorySwap => 'Intercambiar columnas';
+
+  @override
+  String get memoryNameEntity => 'Qué es una fila';
+
+  @override
+  String memoryNameColumn(String column) {
+    return 'Columna $column';
+  }
+
+  @override
+  String memoryNameMul(String a, String b) {
+    return '$a × $b, en total';
+  }
+
+  @override
+  String get memoryCheck => 'Comprobar';
+
+  @override
+  String get memoryIsRight => '¿Es correcta la respuesta?';
+
+  @override
+  String get memoryYes => 'Sí, recordarla';
+
+  @override
+  String get memoryNo => 'No';
+
+  @override
+  String get memoryReword =>
+      'No se guardó nada. Haga la pregunta con otras palabras, nombre la columna y compruebe de nuevo.';
+
+  @override
+  String memoryNewWords(String words) {
+    return 'Palabras nuevas que entenderá: $words';
+  }
+
+  @override
+  String get memoryUnread =>
+      'No se pudo leer la pregunta. Pregunte por una columna con palabras sencillas y sin condiciones.';
+
+  @override
+  String get memorySaved => 'Guardado en el archivo del modelo';
+
+  @override
+  String get memoryKnown => 'El modelo ya lo sabe';
+
+  @override
+  String get memoryFailed => 'No se pudo guardar';
+
+  @override
+  String memoryRemoveConfirm(String name) {
+    return '¿Quitar «$name» del modelo?';
+  }
+
+  @override
+  String get memoryEraseWarning =>
+      'Las tablas y respuestas guardadas en este modelo se borrarán con él.';
+
+  @override
+  String get memoryReplaceTitle => '¿Reemplazar el modelo?';
+
+  @override
+  String memoryReplaceBody(String name) {
+    return '$name ya está en este dispositivo. El archivo nuevo no incluye las tablas y respuestas que añadió.';
+  }
+
+  @override
+  String get memoryReplace => 'Reemplazar';
+
+  @override
+  String get memoryUnknownTable =>
+      'Al modelo no se le ha enseñado esta tabla, así que la respuesta puede ser una suposición.';
+
+  @override
+  String get memoryTeachThis => 'Enseñar esta tabla';
+
+  @override
+  String get memoryPickColumn => '¿Qué hay que contar?';
+
+  @override
+  String get memoryOpSum => 'total';
+
+  @override
+  String get memoryOpMax => 'valor máximo';
+
+  @override
+  String get memoryOpMin => 'valor mínimo';
+
+  @override
+  String get memoryOpArgmax => 'cuál tiene más';
+
+  @override
+  String get memoryOpArgmin => 'cuál tiene menos';
+
+  @override
+  String get statsCard => 'respuesta exacta';
+
+  @override
+  String get statsTable => 'calculado a partir de la tabla';
+
+  @override
+  String get statsNoAnswer => 'sin respuesta';
 }

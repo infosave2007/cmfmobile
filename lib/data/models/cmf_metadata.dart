@@ -23,6 +23,7 @@ class CmfMetadata {
     this.companion = false,
     this.fixedRows = 0,
     this.sampling = const {},
+    this.hasMemory = false,
   });
 
   final int version;
@@ -65,6 +66,11 @@ class CmfMetadata {
   /// top_p, …), empty when it leaves the choice to the app. Embryo was
   /// trained and measured at temperature 0 and says so.
   final Map<String, double> sampling;
+
+  /// The file carries cards and taught tables beside its weights
+  /// (`cortiq_memory`). They go with the file: deleting or downloading it
+  /// again erases them.
+  final bool hasMemory;
 
   /// Envelope feature bit 6, `SKILL_FILE` (CMF_V2_SPEC §9.1): the file is a
   /// standalone skill. A writer raises it for any `base_dir_hash` record, so
@@ -124,6 +130,7 @@ class CmfMetadata {
         'companion': companion,
         'fixedRows': fixedRows,
         'sampling': sampling,
+        'hasMemory': hasMemory,
       };
 
   factory CmfMetadata.fromJson(Map<String, dynamic> json) => CmfMetadata(
@@ -150,5 +157,6 @@ class CmfMetadata {
           for (final e in (json['sampling'] as Map? ?? const {}).entries)
             if (e.value is num) '${e.key}': (e.value as num).toDouble(),
         },
+        hasMemory: json['hasMemory'] as bool? ?? false,
       );
 }

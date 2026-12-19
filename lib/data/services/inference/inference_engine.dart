@@ -1,5 +1,6 @@
 import '../../models/chat.dart';
 import '../../models/local_model.dart';
+import '../../models/model_memory.dart';
 
 /// Sampling / routing parameters for one generation call.
 class GenerationRequest {
@@ -122,6 +123,28 @@ abstract class InferenceEngine {
     int maxTokens = 200,
     bool trimEncoder = true,
   }) => Future.error(UnsupportedError('speech-to-text is not available'));
+
+  /// One call to the memory a chat file carries (`cortiq_memory`).
+  Future<Map<String, dynamic>> memory(Map<String, dynamic> request) =>
+      Future.error(UnsupportedError('no memory in this engine'));
+
+  /// What the loaded file remembers, as [openMemory] last read it.
+  ModelMemory? modelMemory;
+
+  /// Reads the memory of the loaded file and opens its tables. Needed after
+  /// every load: until a project is named the runtime leaves pasted tables to
+  /// the model, which guesses. Null for a file without a memory.
+  Future<ModelMemory?> openMemory() async {
+    modelMemory = null;
+    if (loadedModel?.meta?.hasMemory != true) return null;
+    var found = ModelMemory.fromInfo(await memory(const {'do': 'info'}));
+    if (found.tables && found.project == null) {
+      final project = found.firstProject;
+      await memory({'do': 'project', 'name': project});
+      found = found.withProject(project);
+    }
+    return modelMemory = found;
+  }
 
   /// Native service envelope: {status: HTTP status, body: JSON object}.
   Future<Map<String, dynamic>> decisionRequest(

@@ -1088,4 +1088,158 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get toolNotRun => 'Model bu aracı istiyor; uygulama onu çalıştırmaz.';
+
+  @override
+  String get memoryTitle => 'Model belleği';
+
+  @override
+  String get memoryNote =>
+      'Tablolar ve yanıtlar model dosyasının içinde düz metin olarak tutulur. Modeli silmek veya yeniden indirmek bunları siler.';
+
+  @override
+  String get memoryTables => 'Tablolar';
+
+  @override
+  String get memoryCards => 'Kesin yanıtlar';
+
+  @override
+  String get memoryTeach => 'Tablo öğret';
+
+  @override
+  String get memoryAddCard => 'Yanıt ekle';
+
+  @override
+  String get memoryCardHint =>
+      'Mesaj tam olarak bu soru olduğunda model bu yanıtı kelimesi kelimesine verir.';
+
+  @override
+  String get memoryCardQuestion => 'Soru';
+
+  @override
+  String get memoryCardAnswer => 'Yanıt';
+
+  @override
+  String get memoryLessonQuestion => 'Tabloyla ilgili soru';
+
+  @override
+  String get memoryLessonQuestionHint =>
+      'İngilizce veya Rusça, örneğin: Which hall has the most seats?';
+
+  @override
+  String get memoryLessonTable => 'Tablo (CSV)';
+
+  @override
+  String get memoryLessonTableHint =>
+      'Başlıkta id ve iki sütun bulunur. Satır ve sütun adları Latin harfleriyle yazılır, değerler 1.000.000\'a kadar tam sayılardır.';
+
+  @override
+  String get memoryNames => 'Nasıl adlandırılsın';
+
+  @override
+  String get memoryNamesHint =>
+      'Soruları tanımak için model adlara iki dilde ihtiyaç duyar. Dördü de farklı olmalıdır.';
+
+  @override
+  String get memorySwap => 'Sütunların yerini değiştir';
+
+  @override
+  String get memoryNameEntity => 'Bir satır nedir';
+
+  @override
+  String memoryNameColumn(String column) {
+    return '$column sütunu';
+  }
+
+  @override
+  String memoryNameMul(String a, String b) {
+    return '$a × $b, toplam';
+  }
+
+  @override
+  String get memoryCheck => 'Kontrol et';
+
+  @override
+  String get memoryIsRight => 'Bu yanıt doğru mu?';
+
+  @override
+  String get memoryYes => 'Evet, hatırla';
+
+  @override
+  String get memoryNo => 'Hayır';
+
+  @override
+  String get memoryReword =>
+      'Hiçbir şey kaydedilmedi. Soruyu başka sözcüklerle sorun, sütunun adını yazın ve yeniden kontrol edin.';
+
+  @override
+  String memoryNewWords(String words) {
+    return 'Anlayacağı yeni sözcükler: $words';
+  }
+
+  @override
+  String get memoryUnread =>
+      'Soru okunamadı. Tek bir sütunu basit sözcüklerle, koşul koymadan sorun.';
+
+  @override
+  String get memorySaved => 'Model dosyasına kaydedildi';
+
+  @override
+  String get memoryKnown => 'Model bunu zaten biliyor';
+
+  @override
+  String get memoryFailed => 'Kaydedilemedi';
+
+  @override
+  String memoryRemoveConfirm(String name) {
+    return '“$name” modelden kaldırılsın mı?';
+  }
+
+  @override
+  String get memoryEraseWarning =>
+      'Bu modele kaydedilen tablolar ve yanıtlar da onunla birlikte silinir.';
+
+  @override
+  String get memoryReplaceTitle => 'Model değiştirilsin mi?';
+
+  @override
+  String memoryReplaceBody(String name) {
+    return '$name bu cihazda zaten var. Yeni dosyada eklediğiniz tablolar ve yanıtlar olmayacak.';
+  }
+
+  @override
+  String get memoryReplace => 'Değiştir';
+
+  @override
+  String get memoryUnknownTable =>
+      'Modele bu tablo öğretilmedi, yanıt bir tahmin olabilir.';
+
+  @override
+  String get memoryTeachThis => 'Bu tabloyu öğret';
+
+  @override
+  String get memoryPickColumn => 'Ne sayılsın?';
+
+  @override
+  String get memoryOpSum => 'toplam';
+
+  @override
+  String get memoryOpMax => 'en büyük değer';
+
+  @override
+  String get memoryOpMin => 'en küçük değer';
+
+  @override
+  String get memoryOpArgmax => 'en çok hangisinde';
+
+  @override
+  String get memoryOpArgmin => 'en az hangisinde';
+
+  @override
+  String get statsCard => 'kesin yanıt';
+
+  @override
+  String get statsTable => 'tablodan hesaplandı';
+
+  @override
+  String get statsNoAnswer => 'yanıt yok';
 }

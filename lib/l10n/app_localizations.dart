@@ -2009,6 +2009,276 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The model asks for this tool; the app does not run it.'**
   String get toolNotRun;
+
+  /// No description provided for @memoryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Model memory'**
+  String get memoryTitle;
+
+  /// No description provided for @memoryNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Tables and answers are kept inside the model file as plain text. Deleting the model or downloading it again erases them.'**
+  String get memoryNote;
+
+  /// No description provided for @memoryTables.
+  ///
+  /// In en, this message translates to:
+  /// **'Tables'**
+  String get memoryTables;
+
+  /// No description provided for @memoryCards.
+  ///
+  /// In en, this message translates to:
+  /// **'Exact answers'**
+  String get memoryCards;
+
+  /// No description provided for @memoryTeach.
+  ///
+  /// In en, this message translates to:
+  /// **'Teach a table'**
+  String get memoryTeach;
+
+  /// No description provided for @memoryAddCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Add an answer'**
+  String get memoryAddCard;
+
+  /// No description provided for @memoryCardHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The model gives this answer word for word when a message is exactly this question.'**
+  String get memoryCardHint;
+
+  /// No description provided for @memoryCardQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Question'**
+  String get memoryCardQuestion;
+
+  /// No description provided for @memoryCardAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer'**
+  String get memoryCardAnswer;
+
+  /// No description provided for @memoryLessonQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Question about the table'**
+  String get memoryLessonQuestion;
+
+  /// No description provided for @memoryLessonQuestionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'In English or Russian, for example: Which hall has the most seats?'**
+  String get memoryLessonQuestionHint;
+
+  /// No description provided for @memoryLessonTable.
+  ///
+  /// In en, this message translates to:
+  /// **'Table (CSV)'**
+  String get memoryLessonTable;
+
+  /// No description provided for @memoryLessonTableHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The header has id and two columns. Row names and column names are in Latin letters, values are whole numbers up to 1,000,000.'**
+  String get memoryLessonTableHint;
+
+  /// No description provided for @memoryNames.
+  ///
+  /// In en, this message translates to:
+  /// **'What to call it'**
+  String get memoryNames;
+
+  /// No description provided for @memoryNamesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The model needs the names in both languages to recognise questions. All four must differ.'**
+  String get memoryNamesHint;
+
+  /// No description provided for @memorySwap.
+  ///
+  /// In en, this message translates to:
+  /// **'Swap the columns'**
+  String get memorySwap;
+
+  /// No description provided for @memoryNameEntity.
+  ///
+  /// In en, this message translates to:
+  /// **'What one row is'**
+  String get memoryNameEntity;
+
+  /// No description provided for @memoryNameColumn.
+  ///
+  /// In en, this message translates to:
+  /// **'Column {column}'**
+  String memoryNameColumn(String column);
+
+  /// No description provided for @memoryNameMul.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} × {b}, all together'**
+  String memoryNameMul(String a, String b);
+
+  /// No description provided for @memoryCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Check'**
+  String get memoryCheck;
+
+  /// No description provided for @memoryIsRight.
+  ///
+  /// In en, this message translates to:
+  /// **'Is this answer right?'**
+  String get memoryIsRight;
+
+  /// No description provided for @memoryYes.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, remember it'**
+  String get memoryYes;
+
+  /// No description provided for @memoryNo.
+  ///
+  /// In en, this message translates to:
+  /// **'No'**
+  String get memoryNo;
+
+  /// No description provided for @memoryReword.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was saved. Ask the question in other words, name the column in it, and check again.'**
+  String get memoryReword;
+
+  /// No description provided for @memoryNewWords.
+  ///
+  /// In en, this message translates to:
+  /// **'New words it will understand: {words}'**
+  String memoryNewWords(String words);
+
+  /// No description provided for @memoryUnread.
+  ///
+  /// In en, this message translates to:
+  /// **'The question could not be read. Ask about one column in simple words, without conditions.'**
+  String get memoryUnread;
+
+  /// No description provided for @memorySaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved in the model file'**
+  String get memorySaved;
+
+  /// No description provided for @memoryKnown.
+  ///
+  /// In en, this message translates to:
+  /// **'The model already knows this'**
+  String get memoryKnown;
+
+  /// No description provided for @memoryFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save'**
+  String get memoryFailed;
+
+  /// No description provided for @memoryRemoveConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove “{name}” from the model?'**
+  String memoryRemoveConfirm(String name);
+
+  /// No description provided for @memoryEraseWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'The tables and answers saved in this model will be erased with it.'**
+  String get memoryEraseWarning;
+
+  /// No description provided for @memoryReplaceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace the model?'**
+  String get memoryReplaceTitle;
+
+  /// No description provided for @memoryReplaceBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is already on this device. The new file comes without the tables and answers you added to it.'**
+  String memoryReplaceBody(String name);
+
+  /// No description provided for @memoryReplace.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace'**
+  String get memoryReplace;
+
+  /// No description provided for @memoryUnknownTable.
+  ///
+  /// In en, this message translates to:
+  /// **'The model has not been taught this table, so the answer may be a guess.'**
+  String get memoryUnknownTable;
+
+  /// No description provided for @memoryTeachThis.
+  ///
+  /// In en, this message translates to:
+  /// **'Teach this table'**
+  String get memoryTeachThis;
+
+  /// No description provided for @memoryPickColumn.
+  ///
+  /// In en, this message translates to:
+  /// **'What should be counted?'**
+  String get memoryPickColumn;
+
+  /// No description provided for @memoryOpSum.
+  ///
+  /// In en, this message translates to:
+  /// **'total'**
+  String get memoryOpSum;
+
+  /// No description provided for @memoryOpMax.
+  ///
+  /// In en, this message translates to:
+  /// **'largest value'**
+  String get memoryOpMax;
+
+  /// No description provided for @memoryOpMin.
+  ///
+  /// In en, this message translates to:
+  /// **'smallest value'**
+  String get memoryOpMin;
+
+  /// No description provided for @memoryOpArgmax.
+  ///
+  /// In en, this message translates to:
+  /// **'which has the most'**
+  String get memoryOpArgmax;
+
+  /// No description provided for @memoryOpArgmin.
+  ///
+  /// In en, this message translates to:
+  /// **'which has the least'**
+  String get memoryOpArgmin;
+
+  /// No description provided for @statsCard.
+  ///
+  /// In en, this message translates to:
+  /// **'exact answer'**
+  String get statsCard;
+
+  /// No description provided for @statsTable.
+  ///
+  /// In en, this message translates to:
+  /// **'computed from the table'**
+  String get statsTable;
+
+  /// No description provided for @statsNoAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'no answer'**
+  String get statsNoAnswer;
 }
 
 class _AppLocalizationsDelegate

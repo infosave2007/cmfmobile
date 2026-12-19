@@ -1,3 +1,35 @@
+# 1.3.14 — Embryo's memory and the Responses API; Cortiq 0.9.53
+
+- Embryo-340M (the file published on 18 December 2026) answers questions about
+  tables. Paste a question, an empty line and a CSV table with `id` and two columns of whole
+  numbers: the model picks the operation and the column, the engine computes,
+  and the line under the answer says how the question was read ("which has the
+  most · pupils").
+- It can be taught a table of its own. Under a reply about an unknown table,
+  which is a guess, the chat offers "Teach this table": name the columns in
+  English and Russian, look at the answer, confirm. The lesson is written into
+  the model file and the question is asked again.
+- A question that does not say what to count gets the table's columns as
+  buttons. One with words the memory does not know is refused and offers a
+  lesson instead of guessing.
+- "Model memory", the book icon above the chat, lists the tables and the exact
+  answers of the file, adds and removes them.
+- The app warns before a deletion, a download or an import erases a model that
+  keeps a memory.
+- The API server speaks the OpenAI Responses API: `POST /v1/responses` with
+  `stream`, `background`, `previous_response_id`, `conversation`, function
+  tools and `text.format`, the calls for stored responses, and
+  `/v1/conversations`. Stored texts live in the phone's memory until the server
+  stops.
+- The API server no longer stops answering after a client leaves in the middle
+  of a streamed reply. Every request after that one used to wait forever.
+- Streamed chat replies carry tool calls as `tool_calls` and the reasoning as
+  `reasoning_content`, like the whole replies.
+- Switching the API server off no longer cuts the reply being written in the
+  chat, and the first reply after it is no longer empty.
+- Embryo always runs with the temperature of its file, also when "Model's own
+  sampling" is off.
+
 # 1.3.13 — Turbo models, Embryo's tools, faster on phones; Cortiq 0.9.44
 
 - Turbo models (SLM4ALL-v1, SmolLM2-360M and SmolLM2-1.7B in the Turbo

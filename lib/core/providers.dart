@@ -8,6 +8,7 @@ import '../data/models/chat.dart';
 import '../data/models/companion.dart';
 import '../data/models/conversion.dart';
 import '../data/models/local_model.dart';
+import '../data/models/model_memory.dart';
 import '../data/models/server.dart';
 import '../data/models/settings.dart';
 import '../data/models/content_report.dart';
@@ -165,12 +166,16 @@ class EngineState {
     this.loadedModel,
     this.isLoading = false,
     this.error,
+    this.memory,
   });
 
   final String? loadedModelId;
   final LocalModel? loadedModel;
   final bool isLoading;
   final String? error;
+
+  /// Cards and taught tables of the loaded file, null when it has none.
+  final ModelMemory? memory;
 }
 
 class EngineController extends Notifier<EngineState> {
@@ -202,11 +207,45 @@ class EngineController extends Notifier<EngineState> {
         threads: settings?.threads ?? 0,
         engineFlags: settings?.engineFlags ?? '',
       );
-      state = EngineState(loadedModelId: model.id, loadedModel: model);
+      state = EngineState(
+        loadedModelId: model.id,
+        loadedModel: model,
+        memory: await engine.openMemory(),
+      );
       return true;
     } catch (e) {
       state = EngineState(error: e.toString());
       return false;
+    }
+  }
+
+  /// Makes one change of the loaded file's memory and writes it into the file.
+  /// A change counts at once but lives only until the model is unloaded, so
+  /// both steps belong together.
+  Future<void> changeMemory(Map<String, dynamic> request) async {
+    final engine = ref.read(engineProvider);
+    final model = state.loadedModel;
+    if (model == null || state.isLoading) throw StateError('no model loaded');
+    try {
+      try {
+        await engine.memory(request);
+        await engine.memory(const {'do': 'save'});
+      } catch (e) {
+        // Something else wrote the file. Nothing of this change is in it:
+        // open it as it is now and make the change again, once.
+        if (!e.toString().contains('has changed since it was opened')) rethrow;
+        if (!await loadModel(model)) rethrow;
+        await engine.memory(request);
+        await engine.memory(const {'do': 'save'});
+      }
+    } finally {
+      if (state.loadedModelId == model.id && !state.isLoading) {
+        state = EngineState(
+          loadedModelId: model.id,
+          loadedModel: model,
+          memory: await engine.openMemory(),
+        );
+      }
     }
   }
 
@@ -438,10 +477,12 @@ class ChatController extends Notifier<ChatState> {
     final engine = ref.read(engineProvider);
     final settings = ref.read(settingsProvider).value ?? const AppSettings();
     final meta = engine.loadedModel?.meta;
-    final recommended = settings.modelSampling
+    final embryo = meta?.isEmbryo ?? false;
+    // Embryo always runs on its file's values (temperature 0): its calls and
+    // its reading of tables were trained and measured that way.
+    final recommended = settings.modelSampling || embryo
         ? meta?.sampling ?? const <String, double>{}
         : const <String, double>{};
-    final embryo = meta?.isEmbryo ?? false;
 
     // Full session history = the conversation context; attachments are
     // inlined into their message content for the model.
@@ -461,8 +502,7 @@ class ChatController extends Notifier<ChatState> {
               ? m
               : ChatMessage(
                   role: m.role,
-                  content:
-                      '${m.content}\n\n${m.attachments.map((a) => '--- ${a.name} ---\n${a.text}\n--- end of ${a.name} ---').join('\n\n')}',
+                  content: withAttachments(m),
                   attachments: m.attachments,
                 ),
     ];

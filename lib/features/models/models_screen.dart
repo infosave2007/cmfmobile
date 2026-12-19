@@ -8,6 +8,7 @@ import '../../data/models/local_model.dart';
 import '../../l10n/app_localizations.dart';
 import 'import_screen.dart';
 import 'load_model_helper.dart';
+import 'replace_model_dialog.dart';
 
 class ModelsScreen extends ConsumerWidget {
   const ModelsScreen({super.key});
@@ -16,6 +17,7 @@ class ModelsScreen extends ConsumerWidget {
     final result = await FilePicker.platform.pickFiles(type: FileType.any);
     final path = result?.files.firstOrNull?.path;
     if (path == null || !context.mounted) return;
+    if (!await confirmReplace(context, ref, path) || !context.mounted) return;
     final l = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final model = await ref.read(modelsProvider.notifier).importFile(path);
@@ -186,7 +188,11 @@ class _ModelCard extends ConsumerWidget {
                         context: context,
                         builder: (dialogContext) => AlertDialog(
                           title: Text(l.modelsDeleteTitle),
-                          content: Text(l.modelsDeleteConfirm(model.id)),
+                          content: Text([
+                            l.modelsDeleteConfirm(model.id),
+                            if (model.meta?.hasMemory ?? false)
+                              l.memoryEraseWarning,
+                          ].join('\n\n')),
                           actions: [
                             TextButton(
                               onPressed: () =>
