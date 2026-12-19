@@ -8,9 +8,11 @@ import '../../core/theme/app_theme.dart';
 import '../../core/util/formats.dart';
 import '../../data/models/conversion.dart';
 import '../../data/services/cmf_format.dart';
+import '../../data/services/converter_service.dart';
 import '../../data/services/hf_api.dart';
 import '../../data/services/inference/engine_tuning.dart';
 import '../../l10n/app_localizations.dart';
+import 'replace_model_dialog.dart';
 
 /// The account whose ready-to-run .cmf repos are pinned above the search
 /// results. The list itself is fetched live — every repo there tagged `cmf`
@@ -431,6 +433,10 @@ class _ImportScreenState extends ConsumerState<ImportScreen>
     // Name the output after the file, not the repo: two quantizations of one
     // repo would otherwise both land on <repo>.cmf and overwrite each other.
     final fileName = cmfPath.split('/').last;
+    final target = ConverterService.sanitizeName(
+      fileName.isEmpty ? model.id.split('/').last : fileName,
+    );
+    if (!await confirmReplace(context, ref, target) || !mounted) return;
     await ref
         .read(converterProvider)
         .start(

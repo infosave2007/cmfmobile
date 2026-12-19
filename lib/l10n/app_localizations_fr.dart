@@ -1100,4 +1100,158 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get toolNotRun =>
       'Le modèle demande cet outil ; l\'application ne l\'exécute pas.';
+
+  @override
+  String get memoryTitle => 'Mémoire du modèle';
+
+  @override
+  String get memoryNote =>
+      'Les tableaux et réponses sont conservés en clair dans le fichier du modèle. Supprimer le modèle ou le télécharger à nouveau les efface.';
+
+  @override
+  String get memoryTables => 'Tableaux';
+
+  @override
+  String get memoryCards => 'Réponses exactes';
+
+  @override
+  String get memoryTeach => 'Apprendre un tableau';
+
+  @override
+  String get memoryAddCard => 'Ajouter une réponse';
+
+  @override
+  String get memoryCardHint =>
+      'Le modèle donne cette réponse mot pour mot quand un message est exactement cette question.';
+
+  @override
+  String get memoryCardQuestion => 'Question';
+
+  @override
+  String get memoryCardAnswer => 'Réponse';
+
+  @override
+  String get memoryLessonQuestion => 'Question sur le tableau';
+
+  @override
+  String get memoryLessonQuestionHint =>
+      'En anglais ou en russe, par exemple : Which hall has the most seats?';
+
+  @override
+  String get memoryLessonTable => 'Tableau (CSV)';
+
+  @override
+  String get memoryLessonTableHint =>
+      'L\'en-tête contient id et deux colonnes. Les noms de lignes et de colonnes sont en lettres latines, les valeurs sont des entiers jusqu\'à 1 000 000.';
+
+  @override
+  String get memoryNames => 'Comment l\'appeler';
+
+  @override
+  String get memoryNamesHint =>
+      'Pour reconnaître les questions, le modèle a besoin des noms dans les deux langues. Les quatre doivent être différents.';
+
+  @override
+  String get memorySwap => 'Échanger les colonnes';
+
+  @override
+  String get memoryNameEntity => 'Ce qu\'est une ligne';
+
+  @override
+  String memoryNameColumn(String column) {
+    return 'Colonne $column';
+  }
+
+  @override
+  String memoryNameMul(String a, String b) {
+    return '$a × $b, au total';
+  }
+
+  @override
+  String get memoryCheck => 'Vérifier';
+
+  @override
+  String get memoryIsRight => 'Cette réponse est-elle juste ?';
+
+  @override
+  String get memoryYes => 'Oui, la retenir';
+
+  @override
+  String get memoryNo => 'Non';
+
+  @override
+  String get memoryReword =>
+      'Rien n\'a été enregistré. Posez la question autrement, nommez la colonne et vérifiez de nouveau.';
+
+  @override
+  String memoryNewWords(String words) {
+    return 'Nouveaux mots qu\'il comprendra : $words';
+  }
+
+  @override
+  String get memoryUnread =>
+      'La question n\'a pas pu être lue. Interrogez une seule colonne avec des mots simples, sans condition.';
+
+  @override
+  String get memorySaved => 'Enregistré dans le fichier du modèle';
+
+  @override
+  String get memoryKnown => 'Le modèle le sait déjà';
+
+  @override
+  String get memoryFailed => 'Échec de l\'enregistrement';
+
+  @override
+  String memoryRemoveConfirm(String name) {
+    return 'Retirer « $name » du modèle ?';
+  }
+
+  @override
+  String get memoryEraseWarning =>
+      'Les tableaux et réponses enregistrés dans ce modèle seront effacés avec lui.';
+
+  @override
+  String get memoryReplaceTitle => 'Remplacer le modèle ?';
+
+  @override
+  String memoryReplaceBody(String name) {
+    return '$name est déjà sur cet appareil. Le nouveau fichier ne contient pas les tableaux et réponses que vous avez ajoutés.';
+  }
+
+  @override
+  String get memoryReplace => 'Remplacer';
+
+  @override
+  String get memoryUnknownTable =>
+      'Ce tableau n\'a pas été appris au modèle, la réponse peut être une supposition.';
+
+  @override
+  String get memoryTeachThis => 'Apprendre ce tableau';
+
+  @override
+  String get memoryPickColumn => 'Que faut-il compter ?';
+
+  @override
+  String get memoryOpSum => 'total';
+
+  @override
+  String get memoryOpMax => 'plus grande valeur';
+
+  @override
+  String get memoryOpMin => 'plus petite valeur';
+
+  @override
+  String get memoryOpArgmax => 'qui en a le plus';
+
+  @override
+  String get memoryOpArgmin => 'qui en a le moins';
+
+  @override
+  String get statsCard => 'réponse exacte';
+
+  @override
+  String get statsTable => 'calculé à partir du tableau';
+
+  @override
+  String get statsNoAnswer => 'pas de réponse';
 }

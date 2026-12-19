@@ -1086,4 +1086,158 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get toolNotRun =>
       'The model asks for this tool; the app does not run it.';
+
+  @override
+  String get memoryTitle => 'Model memory';
+
+  @override
+  String get memoryNote =>
+      'Tables and answers are kept inside the model file as plain text. Deleting the model or downloading it again erases them.';
+
+  @override
+  String get memoryTables => 'Tables';
+
+  @override
+  String get memoryCards => 'Exact answers';
+
+  @override
+  String get memoryTeach => 'Teach a table';
+
+  @override
+  String get memoryAddCard => 'Add an answer';
+
+  @override
+  String get memoryCardHint =>
+      'The model gives this answer word for word when a message is exactly this question.';
+
+  @override
+  String get memoryCardQuestion => 'Question';
+
+  @override
+  String get memoryCardAnswer => 'Answer';
+
+  @override
+  String get memoryLessonQuestion => 'Question about the table';
+
+  @override
+  String get memoryLessonQuestionHint =>
+      'In English or Russian, for example: Which hall has the most seats?';
+
+  @override
+  String get memoryLessonTable => 'Table (CSV)';
+
+  @override
+  String get memoryLessonTableHint =>
+      'The header has id and two columns. Row names and column names are in Latin letters, values are whole numbers up to 1,000,000.';
+
+  @override
+  String get memoryNames => 'What to call it';
+
+  @override
+  String get memoryNamesHint =>
+      'The model needs the names in both languages to recognise questions. All four must differ.';
+
+  @override
+  String get memorySwap => 'Swap the columns';
+
+  @override
+  String get memoryNameEntity => 'What one row is';
+
+  @override
+  String memoryNameColumn(String column) {
+    return 'Column $column';
+  }
+
+  @override
+  String memoryNameMul(String a, String b) {
+    return '$a × $b, all together';
+  }
+
+  @override
+  String get memoryCheck => 'Check';
+
+  @override
+  String get memoryIsRight => 'Is this answer right?';
+
+  @override
+  String get memoryYes => 'Yes, remember it';
+
+  @override
+  String get memoryNo => 'No';
+
+  @override
+  String get memoryReword =>
+      'Nothing was saved. Ask the question in other words, name the column in it, and check again.';
+
+  @override
+  String memoryNewWords(String words) {
+    return 'New words it will understand: $words';
+  }
+
+  @override
+  String get memoryUnread =>
+      'The question could not be read. Ask about one column in simple words, without conditions.';
+
+  @override
+  String get memorySaved => 'Saved in the model file';
+
+  @override
+  String get memoryKnown => 'The model already knows this';
+
+  @override
+  String get memoryFailed => 'Could not save';
+
+  @override
+  String memoryRemoveConfirm(String name) {
+    return 'Remove “$name” from the model?';
+  }
+
+  @override
+  String get memoryEraseWarning =>
+      'The tables and answers saved in this model will be erased with it.';
+
+  @override
+  String get memoryReplaceTitle => 'Replace the model?';
+
+  @override
+  String memoryReplaceBody(String name) {
+    return '$name is already on this device. The new file comes without the tables and answers you added to it.';
+  }
+
+  @override
+  String get memoryReplace => 'Replace';
+
+  @override
+  String get memoryUnknownTable =>
+      'The model has not been taught this table, so the answer may be a guess.';
+
+  @override
+  String get memoryTeachThis => 'Teach this table';
+
+  @override
+  String get memoryPickColumn => 'What should be counted?';
+
+  @override
+  String get memoryOpSum => 'total';
+
+  @override
+  String get memoryOpMax => 'largest value';
+
+  @override
+  String get memoryOpMin => 'smallest value';
+
+  @override
+  String get memoryOpArgmax => 'which has the most';
+
+  @override
+  String get memoryOpArgmin => 'which has the least';
+
+  @override
+  String get statsCard => 'exact answer';
+
+  @override
+  String get statsTable => 'computed from the table';
+
+  @override
+  String get statsNoAnswer => 'no answer';
 }

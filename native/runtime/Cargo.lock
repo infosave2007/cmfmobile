@@ -202,7 +202,7 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "cmf-mobile-runtime"
-version = "0.9.44"
+version = "0.9.53"
 dependencies = [
  "cortiq-core",
  "cortiq-decision",
@@ -258,9 +258,9 @@ dependencies = [
 
 [[package]]
 name = "cortiq-core"
-version = "0.9.44"
+version = "0.9.53"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9895e89822cd4b508958cfe5242d4a2982c3e0a4a62328ef0d9a89594ba8e3e5"
+checksum = "4fe7fd543dc86072e463475580566ada592a5f43b665ae17868f49eaf503c294"
 dependencies = [
  "bincode",
  "bytemuck",
@@ -275,9 +275,9 @@ dependencies = [
 
 [[package]]
 name = "cortiq-decision"
-version = "0.9.44"
+version = "0.9.53"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d8e21cf3fd84573917717438a2585b9f272e158a5418e61043a8fa87b475f197"
+checksum = "73705fcf82b6d881dd6f97abd72d4c061b06109193ee5d452107c8d4a5770010"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -301,9 +301,9 @@ dependencies = [
 
 [[package]]
 name = "cortiq-engine"
-version = "0.9.44"
+version = "0.9.53"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b6c0d07cacad58c938887d71383c69df8b72451a6645d185a4ac7cc03eb97f08"
+checksum = "16615a18b8fb99360da5d191e609157433f463ed24fac3bdada6b4c5ae8af4ad"
 dependencies = [
  "anyhow",
  "ash",
@@ -326,6 +326,7 @@ dependencies = [
  "rustfft",
  "serde",
  "serde_json",
+ "sha2",
  "thiserror",
  "tokio",
  "tracing",
@@ -337,9 +338,9 @@ dependencies = [
 
 [[package]]
 name = "cortiq-net"
-version = "0.9.44"
+version = "0.9.53"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9703c0a1e652b03c986729607acb02c234deb8745e01062c5a7143fb11f79bda"
+checksum = "21225e34bcc3d4cad1760a063a28c9317ba5a9029c23bacec48a5c29cce20336"
 dependencies = [
  "bincode",
  "cortiq-core",

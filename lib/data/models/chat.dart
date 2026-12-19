@@ -226,3 +226,18 @@ class ChatSession {
             [],
       );
 }
+
+/// The message with its attachments as the model reads it. One table alone
+/// goes in bare: question, empty line, rows. Embryo's table memory answers it
+/// in this form only.
+String withAttachments(ChatMessage m) {
+  final files = m.attachments;
+  final table = RegExp(r'\.(csv|tsv)$', caseSensitive: false);
+  if (files.length == 1 && table.hasMatch(files.single.name)) {
+    return '${m.content.trim()}\n\n${files.single.text.trim()}';
+  }
+  final framed = files.map(
+    (a) => '--- ${a.name} ---\n${a.text}\n--- end of ${a.name} ---',
+  );
+  return [m.content, ...framed].join('\n\n');
+}

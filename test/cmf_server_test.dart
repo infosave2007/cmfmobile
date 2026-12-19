@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -39,9 +40,80 @@ void main() {
     return _Response(res.statusCode, res.headers, await utf8.decodeStream(res));
   }
 
-  test('generation usage reaches the live counters the server screen reads',
-      () async {
-    expect(server.stats.completionTokens, 0);
+  test(
+    'a streamed call is a tool_calls delta, the reasoning is apart',
+    () async {
+      engine.script = const [
+        '<think>\nUse `get_w',
+        'eather`.\n</th',
+        'ink>\n<tool_',
+        'call>\n{"name": "get_weather", "arguments": {"city": "Paris"}}\n',
+        '</tool_call>',
+      ];
+      final res = await request(
+        'POST',
+        '/v1/chat/completions',
+        body: jsonEncode({
+          'messages': [
+            {'role': 'user', 'content': 'Weather in Paris?'},
+          ],
+          'stream': true,
+        }),
+      );
+      final choices = [
+        for (final line in res.body.split('\n'))
+          if (line.startsWith('data: {'))
+            ((jsonDecode(line.substring(6)) as Map)['choices'] as List).single
+                as Map,
+      ];
+      String joined(String key) =>
+          choices.map((c) => (c['delta'] as Map)[key] ?? '').join();
+      expect(joined('content'), isEmpty);
+      expect(joined('reasoning_content').trim(), 'Use `get_weather`.');
+      final call =
+          (choices
+                      .map((c) => (c['delta'] as Map)['tool_calls'])
+                      .whereType<List>()
+                      .single)
+                  .single
+              as Map;
+      expect(call['index'], 0);
+      expect(call['function'], {
+        'name': 'get_weather',
+        'arguments': '{"city":"Paris"}',
+      });
+      expect(choices.last['finish_reason'], 'tool_calls');
+    },
+  );
+
+  test('stopping the server cancels only its own generation', () async {
+    await request('GET', '/healthz');
+    await server.stop();
+    expect(engine.cancels, 0, reason: 'the chat may be writing a reply');
+
+    await server.start(port: 0);
+    engine.gate = Completer<void>();
+    final pending = request(
+      'POST',
+      '/v1/chat/completions',
+      body: jsonEncode({
+        'messages': [
+          {'role': 'user', 'content': 'hello'},
+        ],
+      }),
+    ).then<void>((_) {}, onError: (_) {});
+    while (engine.calls == 0) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    await server.stop();
+    expect(engine.cancels, 1);
+    await pending;
+  });
+
+  test(
+    'generation usage reaches the live counters the server screen reads',
+    () async {
+      expect(server.stats.completionTokens, 0);
 
     final events = <ServerRequestRecord>[];
     final sub = server.onRequest.listen(events.add);
@@ -243,6 +315,9 @@ class _FakeEngine extends InferenceEngine {
   int calls = 0;
   int cancels = 0;
 
+  /// Holds a generation back until it is cancelled.
+  Completer<void>? gate;
+
   /// Deltas emitted per generation (tests override for multi-token output).
   List<String> script = const ['OK'];
 
@@ -282,6 +357,7 @@ class _FakeEngine extends InferenceEngine {
   Stream<GenerationEvent> generate(GenerationRequest request) async* {
     calls++;
     if (fail) throw StateError('native secret');
+    await gate?.future;
     for (final delta in script) {
       yield GenerationEvent(delta: delta);
     }
@@ -312,5 +388,8 @@ class _FakeEngine extends InferenceEngine {
   Future<void> unload() async {}
 
   @override
-  void cancel() => cancels++;
+  void cancel() {
+    cancels++;
+    if (gate case final gate? when !gate.isCompleted) gate.complete();
+  }
 }

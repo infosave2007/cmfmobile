@@ -357,6 +357,7 @@ class ServerScreen extends ConsumerWidget {
                     engineState.loadedModel?.meta?.isDecision == true
                     ? 'POST /v1/decide\nPOST /v1/decisions\nGET  /v1/skills\nGET  /v1/skills/{id}\nGET  /v1/models\nGET  /healthz'
                     : 'POST /v1/chat/completions\n'
+                    'POST /v1/responses\n'
                     'POST /v1/completions\n'
                     'GET  /v1/models\n'
                     'GET  /v1/cortiq/status\n'

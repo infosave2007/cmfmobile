@@ -27,6 +27,8 @@ import 'inference_engine.dart';
 //               seed greedy enable_thinking builtin_tools; sticky per handle
 //   const char* cortiq_last_route(h);  — who answered, JSON
 //   const char* cortiq_last_tools(h);  — what calc and table did, JSON
+//   const char* cortiq_memory(h, request_json);  — the file's own cards and
+//               tables (Embryo alpha); NULL on error, or without a memory
 // Callbacks fire synchronously on the calling thread and the call blocks,
 // so generation runs in a worker isolate; cancellation is a shared byte in
 // native memory that the callback checks (returning false stops decoding).
@@ -83,6 +85,8 @@ typedef _SetPeerNative = ffi.Int32 Function(ffi.Pointer<Utf8>);
 typedef _SetPeerDart = int Function(ffi.Pointer<Utf8>);
 typedef _PeerStatsNative = ffi.Pointer<Utf8> Function();
 typedef _LastRouteNative = ffi.Pointer<Utf8> Function(ffi.Pointer<ffi.Void>);
+typedef _MemoryNative =
+    ffi.Pointer<Utf8> Function(ffi.Pointer<ffi.Void>, ffi.Pointer<Utf8>);
 typedef _SttTranscribeNative =
     ffi.Pointer<Utf8> Function(
       ffi.Pointer<ffi.Void>,
@@ -687,11 +691,33 @@ class NativeCortiqEngine extends InferenceEngine {
     if (_handle == ffi.nullptr) {
       return Stream.error(StateError('no model loaded'));
     }
+    _openTablesFor(request);
     final controller = StreamController<GenerationEvent>();
     _generations = _generations.then(
       (_) => _runGeneration(request, controller),
     );
     return controller.stream;
+  }
+
+  /// The runtime answers the tables of one project at a time. A message about
+  /// a table of another one opens it first, in the queue ahead of the answer.
+  void _openTablesFor(GenerationRequest request) {
+    final known = modelMemory;
+    if (known == null || !known.tables || request.raw) return;
+    if (request.messages.isEmpty ||
+        request.messages.last.role != ChatRole.user) {
+      return;
+    }
+    final project = known.projectFor(request.messages.last.content);
+    if (project == null || project == known.project) return;
+    modelMemory = known.withProject(project);
+    unawaited(
+      memory({'do': 'project', 'name': project}).catchError((_) {
+        // The answer then comes from the model; the next message tries again.
+        modelMemory = known;
+        return const <String, dynamic>{};
+      }),
+    );
   }
 
   Future<void> _runGeneration(
@@ -752,9 +778,11 @@ class NativeCortiqEngine extends InferenceEngine {
           final elapsed = DateTime.now().difference(started);
           final tokens = count >= 0 ? count : completionTokens;
           // The runtime's routing decision (`x_cortiq_route`): on a hit the
-          // reply is a lookup record word for word and count is 0.
+          // reply is a lookup record word for word and count is 0. The file's
+          // own memory answers the same way: a card, a table, or a refusal.
           final decided = _jsonObject(route);
-          final recordId = decided?['lookup_hit'] == true
+          final recordId =
+              decided?['lookup_hit'] == true || decided?['generated'] == false
               ? decided!['target']?.toString()
               : null;
           controller.add(
@@ -904,6 +932,51 @@ class NativeCortiqEngine extends InferenceEngine {
     return reply.future;
   }
 
+  /// One call to the memory of the loaded file, `{"do": "info"}` and the rest
+  /// of `cortiq_memory` in cortiq_ffi.h. Fails with the runtime's own text,
+  /// also for a file without a memory.
+  @override
+  Future<Map<String, dynamic>> memory(Map<String, dynamic> request) {
+    if (_decision || _speech || _unloading || _handle == ffi.nullptr) {
+      return Future.error(StateError('no chat model loaded'));
+    }
+    final reply = Completer<Map<String, dynamic>>();
+    // Queued behind generations like a decision request: the worker runs one
+    // blocking native call at a time, and unload waits on this chain.
+    _generations = _generations.then((_) async {
+      final port = ReceivePort();
+      final done = Completer<Map<String, dynamic>>();
+      _onWorkerLost = (message) {
+        if (!done.isCompleted) done.completeError(StateError(message));
+      };
+      port.listen((message) {
+        if (done.isCompleted) return;
+        if (message case ('memory', final String value)) {
+          try {
+            done.complete(jsonDecode(value) as Map<String, dynamic>);
+          } catch (e, s) {
+            done.completeError(e, s);
+          }
+        } else if (message case ('error', final String error)) {
+          done.completeError(StateError(error));
+        }
+      });
+      try {
+        final commands = await _workerCommands();
+        commands.send(
+          _MemoryArgs(port.sendPort, _handle.address, jsonEncode(request)),
+        );
+        reply.complete(await done.future);
+      } catch (e, s) {
+        reply.completeError(e, s);
+      } finally {
+        _onWorkerLost = null;
+        port.close();
+      }
+    });
+    return reply.future;
+  }
+
   @override
   Future<TranscriptionResult> transcribe(
     String wavPath, {
@@ -1041,6 +1114,13 @@ class _DecisionArgs {
   final String method, path, body;
 }
 
+class _MemoryArgs {
+  const _MemoryArgs(this.sendPort, this.handle, this.request);
+  final SendPort sendPort;
+  final int handle;
+  final String request;
+}
+
 class _TranscribeArgs {
   const _TranscribeArgs(
     this.sendPort,
@@ -1170,6 +1250,24 @@ void _generateWorker(SendPort handshake) {
         calloc.free(method);
         calloc.free(path);
         calloc.free(body);
+      }
+      return;
+    }
+    if (message is _MemoryArgs) {
+      final request = message.request.toNativeUtf8();
+      try {
+        final call = lib.lookupFunction<_MemoryNative, _MemoryNative>(
+          'cortiq_memory',
+        );
+        final result = call(ffi.Pointer.fromAddress(message.handle), request);
+        if (result == ffi.nullptr) {
+          throw StateError(lastError().toDartString());
+        }
+        message.sendPort.send(('memory', result.toDartString()));
+      } catch (e) {
+        message.sendPort.send(('error', e.toString()));
+      } finally {
+        calloc.free(request);
       }
       return;
     }
