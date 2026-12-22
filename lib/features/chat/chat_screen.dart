@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -16,9 +17,13 @@ import '../../core/util/plain_math.dart';
 import '../../core/util/reasoning.dart';
 import '../../core/util/tool_steps.dart';
 import '../../core/util/wav.dart';
+import '../../core/util/ready_questions.dart';
 import '../../data/models/chat.dart';
 import '../../data/models/companion.dart';
+import '../../data/models/model_memory.dart';
 import '../../l10n/app_localizations.dart';
+import 'memory_hint.dart';
+import 'memory_screen.dart';
 import 'model_picker_sheet.dart';
 import 'report_sheet.dart';
 import 'sessions_sheet.dart';
@@ -240,7 +245,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
     String text;
     try {
-      text = String.fromCharCodes(bytes);
+      text = utf8.decode(bytes);
       if (text.contains('\x00')) throw const FormatException();
     } catch (_) {
       _snack(AppLocalizations.of(context).chatAttachmentUnreadable);
@@ -278,6 +283,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           onTap: () => showModelPickerSheet(context, ref),
         ),
         actions: [
+          if (engineState.memory != null)
+            IconButton(
+              tooltip: l.memoryTitle,
+              icon: const Icon(Icons.menu_book_outlined),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(builder: (_) => const MemoryScreen()),
+              ),
+            ),
           IconButton(
             tooltip: l.chatNewChat,
             icon: const Icon(Icons.add_comment_outlined),
@@ -320,6 +334,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       return _MessageBubble(
                         key: ValueKey('${session!.id}:$index'),
                         message: msg,
+                        question: index > 0 &&
+                                messages[index - 1].role == ChatRole.user
+                            ? messages[index - 1]
+                            : null,
+                        isLast: isLast,
                         index: index,
                         sessionId: session.id,
                         generating: chat.generating && isLast,
@@ -452,6 +471,16 @@ class _EmptyState extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
+    // A file that reads tables offers one it knows: nobody would guess.
+    final memory = ref.watch(engineControllerProvider.select((s) => s.memory));
+    final example = memory == null || !memory.tables
+        ? null
+        : _tableExample(memory, Localizations.localeOf(context).languageCode);
+    final embryo = ref.watch(
+      engineControllerProvider.select(
+        (s) => s.memory != null && s.loadedModel?.meta?.isEmbryo == true,
+      ),
+    );
     // Centred when there is room, scrollable when there is not. The keyboard
     // takes about half a phone's height, and a plain Center can only overflow:
     // the suggestion chips were being cut off with nothing to scroll.
@@ -517,12 +546,20 @@ class _EmptyState extends ConsumerWidget {
                   alignment: WrapAlignment.center,
                   children: [
                     for (final s in [
-                      l.chatSuggestion1,
-                      l.chatSuggestion2,
-                      l.chatSuggestion3,
+                      ?example,
+                      if (embryo)
+                        ...firstQuestions(
+                          Localizations.localeOf(context).languageCode,
+                        )
+                      else ...[
+                        l.chatSuggestion1,
+                        l.chatSuggestion2,
+                        l.chatSuggestion3,
+                      ],
                     ])
-                      ActionChip(
-                        label: Text(s, style: const TextStyle(fontSize: 12)),
+                      _QuestionButton(
+                        // A table goes along unseen: its question is enough.
+                        s.split('\n').first,
                         onPressed: () => onSuggestion(s),
                       ),
                   ],
@@ -535,10 +572,79 @@ class _EmptyState extends ConsumerWidget {
   }
 }
 
+/// A question to tap. It looks like a chip and grows with a long text, which
+/// a chip cuts at the first line.
+class _QuestionButton extends StatelessWidget {
+  const _QuestionButton(this.text, {required this.onPressed});
+
+  final String text;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: scheme.onSurface,
+        minimumSize: const Size(0, 34),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        side: BorderSide(color: scheme.outlineVariant),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        textStyle: Theme.of(
+          context,
+        ).textTheme.labelLarge?.copyWith(fontSize: 12),
+      ),
+      onPressed: onPressed,
+      child: Text(text),
+    );
+  }
+}
+
+/// The questions a ready answer invites to, a tap away.
+class _NextQuestions extends ConsumerWidget {
+  const _NextQuestions(this.questions);
+
+  final List<String> questions;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (questions.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 0, 6, 2),
+      child: Wrap(
+        spacing: 8,
+        children: [
+          for (final q in questions)
+            _QuestionButton(
+              q,
+              onPressed: () =>
+                  ref.read(chatControllerProvider.notifier).send(q, const []),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A question about the first table of [memory] with a small table to paste,
+/// for the languages the memory reads. Null when there is none to show.
+String? _tableExample(ModelMemory memory, String language) {
+  const question = {
+    'en': 'Which school has the most pupils in total?',
+    'ru': 'В какой школе больше всего учеников?',
+  };
+  const table = 'id,classes,pupils_per_class\nNorth,24,22\nRiver,18,27\nHill,30,19';
+  return memory.schemaFor(tableColumns(table)) == null
+      ? null
+      : '${question[language] ?? question['en']}\n\n$table';
+}
+
 class _MessageBubble extends ConsumerWidget {
   const _MessageBubble({
     super.key,
     required this.message,
+    this.question,
+    this.isLast = false,
     required this.index,
     required this.sessionId,
     required this.generating,
@@ -546,6 +652,10 @@ class _MessageBubble extends ConsumerWidget {
   });
 
   final ChatMessage message;
+
+  /// The user turn before a reply.
+  final ChatMessage? question;
+  final bool isLast;
   final int index;
   final String sessionId;
   final bool generating;
@@ -623,6 +733,10 @@ class _MessageBubble extends ConsumerWidget {
             _StreamingReply(text: streamText)
           else if (message.reported)
             _ReportedReply(content: message.content)
+          else if (MemoryReply.of(message.stats?.route) != null ||
+              isReadyAnswer(message.stats?.recordId))
+            // Word for word from the file, line breaks included.
+            SelectableText(message.content)
           else
             _AssistantReply(content: message.content),
           if (message.error != null)
@@ -639,6 +753,12 @@ class _MessageBubble extends ConsumerWidget {
           alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
           child: bubble,
         ),
+        if (!isUser && !generating && question != null)
+          MemoryHint(reply: message, question: question!, isLast: isLast),
+        if (!isUser && !generating && isLast && message.stats?.recordId != null)
+          _NextQuestions(
+            readyQuestions(message.stats!.recordId!, message.content),
+          ),
         if (!isUser &&
             (message.stats != null || onRegenerate != null || canReport))
           Padding(
@@ -1028,7 +1148,13 @@ class _StatsLine extends StatelessWidget {
         ? [
             '${(stats.latencyMs / 1000).toStringAsFixed(1)}s',
             '↑${formatCount(stats.promptTokens)}',
-            l.statsRecord(stats.recordId!),
+            switch (stats.recordId) {
+              'portable_card' => l.statsCard,
+              'field_card' => l.statsTable,
+              'field_blocked' => l.statsNoAnswer,
+              final id when isReadyAnswer(id) => l.statsCard,
+              final id => l.statsRecord(id!),
+            },
           ]
         : [
             '${(stats.latencyMs / 1000).toStringAsFixed(1)}s',

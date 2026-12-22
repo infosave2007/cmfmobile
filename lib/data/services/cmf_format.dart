@@ -102,6 +102,13 @@ Map<String, double> cmfHeaderSampling(Map<String, dynamic> header) {
   };
 }
 
+/// Whether a file carries a memory of its own: cards and taught tables
+/// (`cortiq_engine::portable::KEY`).
+bool cmfHeaderHasMemory(Map<String, dynamic> header) {
+  final provenance = header['provenance'];
+  return provenance is Map && provenance['cortiq_portable_v1'] is Map;
+}
+
 /// CMF v2 binary format (see cmfpublic/docs/CMF_V2_SPEC.md).
 ///
 /// Envelope: 128 bytes fixed.
@@ -397,6 +404,7 @@ class CmfReader {
         companion: cmfHeaderIsCompanion(header) || cmfPathIsCompanion(path),
         fixedRows: cmfHeaderFixedRows(header),
         sampling: cmfHeaderSampling(header),
+        hasMemory: cmfHeaderHasMemory(header),
       );
     } finally {
       await raf.close();

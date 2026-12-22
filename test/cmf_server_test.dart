@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -39,9 +40,224 @@ void main() {
     return _Response(res.statusCode, res.headers, await utf8.decodeStream(res));
   }
 
-  test('generation usage reaches the live counters the server screen reads',
-      () async {
-    expect(server.stats.completionTokens, 0);
+  test(
+    'a streamed call is a tool_calls delta, the reasoning is apart',
+    () async {
+      engine.script = const [
+        '<think>\nUse `get_w',
+        'eather`.\n</th',
+        'ink>\n<tool_',
+        'call>\n{"name": "get_weather", "arguments": {"city": "Paris"}}\n',
+        '</tool_call>',
+      ];
+      final res = await request(
+        'POST',
+        '/v1/chat/completions',
+        body: jsonEncode({
+          'messages': [
+            {'role': 'user', 'content': 'Weather in Paris?'},
+          ],
+          'stream': true,
+        }),
+      );
+      final choices = [
+        for (final line in res.body.split('\n'))
+          if (line.startsWith('data: {'))
+            ((jsonDecode(line.substring(6)) as Map)['choices'] as List).single
+                as Map,
+      ];
+      String joined(String key) =>
+          choices.map((c) => (c['delta'] as Map)[key] ?? '').join();
+      expect(joined('content'), isEmpty);
+      expect(joined('reasoning_content').trim(), 'Use `get_weather`.');
+      final call =
+          (choices
+                      .map((c) => (c['delta'] as Map)['tool_calls'])
+                      .whereType<List>()
+                      .single)
+                  .single
+              as Map;
+      expect(call['index'], 0);
+      expect(call['function'], {
+        'name': 'get_weather',
+        'arguments': '{"city":"Paris"}',
+      });
+      expect(choices.last['finish_reason'], 'tool_calls');
+    },
+  );
+
+  Future<Map<String, dynamic>> chat(
+    Map<String, dynamic> extra, {
+    int status = 200,
+  }) async {
+    final res = await request(
+      'POST',
+      '/v1/chat/completions',
+      body: jsonEncode({
+        'messages': [
+          {'role': 'user', 'content': 'hello'},
+        ],
+        ...extra,
+      }),
+    );
+    expect(res.status, status, reason: res.body);
+    return res.body.startsWith('{')
+        ? jsonDecode(res.body) as Map<String, dynamic>
+        : {'stream': res.body};
+  }
+
+  const weather = {
+    'type': 'function',
+    'function': {
+      'name': 'get_weather',
+      'parameters': {'type': 'object'},
+    },
+  };
+  const volume = {
+    'type': 'function',
+    'function': {'name': 'set_volume'},
+  };
+
+  test('functions reach the engine as declared, tool_choice picks', () async {
+    await chat({
+      'tools': [weather, volume],
+    });
+    expect(engine.last!.tools, [weather, volume]);
+    await chat({
+      'tools': [weather, volume],
+      'tool_choice': {
+        'type': 'function',
+        'function': {'name': 'set_volume'},
+      },
+    });
+    expect(engine.last!.tools, [volume]);
+    await chat({
+      'tools': [weather],
+      'tool_choice': 'none',
+    });
+    expect(engine.last!.tools, isNull);
+    await chat({'tools': 'weather'}, status: 400);
+    await chat({
+      'tools': [weather],
+      'tool_choice': {
+        'function': {'name': 'other'},
+      },
+    }, status: 400);
+  });
+
+  test('the options of a request reach the sampler, checked', () async {
+    await chat({
+      'messages': [
+        {'role': 'developer', 'content': 'Be brief.'},
+        {'role': 'user', 'content': 'hello'},
+      ],
+      'max_completion_tokens': 9,
+      'temperature': 0,
+      'top_k': 3,
+      'presence_penalty': 0.5,
+      'reasoning_effort': 'off',
+    });
+    final r = engine.last!;
+    expect(r.conversation!.first, {'role': 'system', 'content': 'Be brief.'});
+    expect((r.maxTokens, r.disableThinking), (9, true));
+    expect(r.sampling, {
+      'top_k': 3,
+      'presence_penalty': 0.5,
+      'repetition_penalty': 1.0,
+    });
+    await chat({'reasoning_effort': 'whatever'});
+    expect(engine.last!.disableThinking, false);
+    expect(engine.last!.maxTokens, 32, reason: 'a quarter of the context');
+    for (final bad in [
+      {'top_k': 1.5},
+      {'min_p': 2},
+      {'seed': 'x'},
+      {'n': 2},
+    ]) {
+      await chat(bad, status: 400);
+    }
+  });
+
+  test('response_format asks for JSON in the system turn', () async {
+    await chat({
+      'response_format': {
+        'type': 'json_schema',
+        'json_schema': {
+          'name': 'city',
+          'schema': {'type': 'object'},
+        },
+      },
+    });
+    final first = engine.last!.conversation!.first;
+    expect(first['role'], 'system');
+    expect(first['content'], contains('JSON Schema "city"'));
+  });
+
+  test('include_usage sends the counts in a last chunk of their own', () async {
+    final res = await chat({
+      'stream': true,
+      'stream_options': {'include_usage': true},
+    });
+    final chunks = [
+      for (final line in (res['stream'] as String).split('\n'))
+        if (line.startsWith('data: {')) jsonDecode(line.substring(6)) as Map,
+    ];
+    expect(chunks.last['choices'], isEmpty);
+    expect(chunks.last['usage']['total_tokens'], 3);
+    expect(chunks.where((c) => c['usage'] != null), hasLength(1));
+  });
+
+  test('a request the template refuses is a 400, streamed too', () async {
+    engine
+      ..fail = true
+      ..error =
+          "generate: the model's chat template cannot render this request: x";
+    for (final stream in [false, true]) {
+      final body = await chat({'stream': stream}, status: 400);
+      expect(body['error']['message'], startsWith("the model's chat template"));
+    }
+    engine.error = 'native secret';
+    final body = await chat({'stream': true}, status: 500);
+    expect(body['error']['message'], 'Internal server error');
+  });
+
+  test('a model is listed with the sizes agents plan by', () async {
+    final res = await request('GET', '/v1/models/test-model');
+    final model = jsonDecode(res.body) as Map;
+    expect(model['context_length'], 128);
+    expect(model['max_output_tokens'], 32);
+    expect((await request('GET', '/v1/models/none')).status, 404);
+    expect((await request('GET', '/health')).status, 200);
+  });
+
+  test('stopping the server cancels only its own generation', () async {
+    await request('GET', '/healthz');
+    await server.stop();
+    expect(engine.cancels, 0, reason: 'the chat may be writing a reply');
+
+    await server.start(port: 0);
+    engine.gate = Completer<void>();
+    final pending = request(
+      'POST',
+      '/v1/chat/completions',
+      body: jsonEncode({
+        'messages': [
+          {'role': 'user', 'content': 'hello'},
+        ],
+      }),
+    ).then<void>((_) {}, onError: (_) {});
+    while (engine.calls == 0) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    await server.stop();
+    expect(engine.cancels, 1);
+    await pending;
+  });
+
+  test(
+    'generation usage reaches the live counters the server screen reads',
+    () async {
+      expect(server.stats.completionTokens, 0);
 
     final events = <ServerRequestRecord>[];
     final sub = server.onRequest.listen(events.add);
@@ -240,8 +456,13 @@ class _Response {
 
 class _FakeEngine extends InferenceEngine {
   bool fail = false;
+  String error = 'native secret';
+  GenerationRequest? last;
   int calls = 0;
   int cancels = 0;
+
+  /// Holds a generation back until it is cancelled.
+  Completer<void>? gate;
 
   /// Deltas emitted per generation (tests override for multi-token output).
   List<String> script = const ['OK'];
@@ -281,7 +502,9 @@ class _FakeEngine extends InferenceEngine {
   @override
   Stream<GenerationEvent> generate(GenerationRequest request) async* {
     calls++;
-    if (fail) throw StateError('native secret');
+    last = request;
+    if (fail) throw StateError(error);
+    await gate?.future;
     for (final delta in script) {
       yield GenerationEvent(delta: delta);
     }
@@ -312,5 +535,8 @@ class _FakeEngine extends InferenceEngine {
   Future<void> unload() async {}
 
   @override
-  void cancel() => cancels++;
+  void cancel() {
+    cancels++;
+    if (gate case final gate? when !gate.isCompleted) gate.complete();
+  }
 }

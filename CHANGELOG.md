@@ -1,3 +1,55 @@
+# 1.3.14 — Embryo's memory, functions and the Responses API; Cortiq 0.9.61
+
+- The newest Embryo-340M is supported in full (1.05 GB; the app needs this
+  file, not the earlier ones). It answers questions about itself at once, in seven
+  languages, and the questions it suggests are buttons under the answer.
+- Function calling works as in the desktop server: the functions a program
+  offers go to the part of the model trained for them, and to a separate part
+  for the Hermes agent. On 24 recorded steps of Hermes the app's runtime gives the same
+  answers as the desktop server, 20 of them right.
+- Embryo-340M takes conversations of up to 65 536 tokens on the processor, twice
+  the engine's usual limit, so Hermes accepts the phone without settings of its
+  own. `GET /v1/models` gives the size a conversation can really have.
+- A long prompt that repeats is not read again, so an agent's second step
+  starts much sooner than the first.
+- The API server takes `tools` for every model whose template knows them,
+  `tool_choice`, `max_completion_tokens`, `top_k`, `min_p`, `seed`, the
+  penalties, `reasoning_effort`, `response_format` and
+  `stream_options.include_usage`. It reports exact token counts and
+  `cached_tokens`, sends a sign of life while a long prompt is being read,
+  stops when the client leaves, and answers a request the model's template
+  cannot write with a 400 that says why. `GET /v1/models/{id}` and `/health`
+  are new.
+- Embryo-340M answers questions about
+  tables. Paste a question, an empty line and a CSV table with `id` and two columns of whole
+  numbers: the model picks the operation and the column, the engine computes,
+  and the line under the answer says how the question was read ("which has the
+  most · pupils").
+- It can be taught a table of its own. Under a reply about an unknown table,
+  which is a guess, the chat offers "Teach this table": name the columns in
+  English and Russian, look at the answer, confirm. The lesson is written into
+  the model file and the question is asked again.
+- A question that does not say what to count gets the table's columns as
+  buttons. One with words the memory does not know is refused and offers a
+  lesson instead of guessing.
+- "Model memory", the book icon above the chat, lists the tables and the exact
+  answers of the file, adds and removes them.
+- The app warns before a deletion, a download or an import erases a model that
+  keeps a memory.
+- The API server speaks the OpenAI Responses API: `POST /v1/responses` with
+  `stream`, `background`, `previous_response_id`, `conversation`, function
+  tools and `text.format`, the calls for stored responses, and
+  `/v1/conversations`. Stored texts live in the phone's memory until the server
+  stops.
+- The API server no longer stops answering after a client leaves in the middle
+  of a streamed reply. Every request after that one used to wait forever.
+- Streamed chat replies carry tool calls as `tool_calls` and the reasoning as
+  `reasoning_content`, like the whole replies.
+- Switching the API server off no longer cuts the reply being written in the
+  chat, and the first reply after it is no longer empty.
+- Embryo always runs with the temperature of its file, also when "Model's own
+  sampling" is off.
+
 # 1.3.13 — Turbo models, Embryo's tools, faster on phones; Cortiq 0.9.44
 
 - Turbo models (SLM4ALL-v1, SmolLM2-360M and SmolLM2-1.7B in the Turbo

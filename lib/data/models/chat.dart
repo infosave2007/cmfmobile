@@ -48,9 +48,13 @@ class GenerationStats {
     this.firstTokenMs,
     this.route,
     this.tools,
+    this.cachedTokens = 0,
   });
 
   final int promptTokens;
+
+  /// Of [promptTokens]: known from the turn before, not read again.
+  final int cachedTokens;
   final int completionTokens;
   final double tokensPerSecond;
   final int latencyMs;
@@ -225,4 +229,19 @@ class ChatSession {
                 .toList() ??
             [],
       );
+}
+
+/// The message with its attachments as the model reads it. One table alone
+/// goes in bare: question, empty line, rows. Embryo's table memory answers it
+/// in this form only.
+String withAttachments(ChatMessage m) {
+  final files = m.attachments;
+  final table = RegExp(r'\.(csv|tsv)$', caseSensitive: false);
+  if (files.length == 1 && table.hasMatch(files.single.name)) {
+    return '${m.content.trim()}\n\n${files.single.text.trim()}';
+  }
+  final framed = files.map(
+    (a) => '--- ${a.name} ---\n${a.text}\n--- end of ${a.name} ---',
+  );
+  return [m.content, ...framed].join('\n\n');
 }

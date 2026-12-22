@@ -1,6 +1,5 @@
-• Turbo models: memory use stays fixed as the chat grows, and replies keep almost the same speed.
-• Faster on phones: long messages are read up to 3 times faster.
-• Embryo-340M does calculations and counts in tables right in its answer.
-• The model's reasoning no longer shows up as the answer.
-• Formulas are shown as plain text.
-• The clock and battery are visible on the light theme.
+• Embryo-340M answers questions about your tables: paste a question and a small CSV table.
+• Teach it a table of your own with one example, or save an exact answer. It all stays in the model file on your phone.
+• When a question is unclear, the model asks which column you mean instead of guessing.
+• Suggested questions are buttons under Embryo's answers.
+• The phone's API server now has the OpenAI Responses API (/v1/responses) and function calling for agents.

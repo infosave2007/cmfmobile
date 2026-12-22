@@ -1,4 +1,4 @@
-# Native Cortiq runtime (0.9.44)
+# Native Cortiq runtime (0.9.61)
 
 Mobile 1.3.3 builds a single `libcortiq_ffi` from `native/runtime`, preserving
 all chat/companion exports and adding `cortiq_decision_load`,
@@ -38,6 +38,35 @@ Mobile 1.3.13 (runtime 0.9.44) adds the task lanes and tools of Embryo-340M:
 - `examples/agent_smoke.rs` sends requests from a JSONL file through the C ABI
   on a desktop: `cargo run --release --example agent_smoke -- FILE.cmf
   requests.jsonl`.
+
+Mobile 1.3.14 (runtime 0.9.61) adds the memory inside Embryo-340M's file:
+
+- `cortiq_memory(handle, request_json)` reads and changes the cards and the
+  table methods of the loaded file: `info`, `project`, `preview`, `learn`,
+  `remember`, `forget`, `revoke` and `save`. `project` has to be called after
+  every load; without it only the cards answer.
+- `cortiq_chat*` answers from a card or computes over the table in the last
+  message before the decoder runs. `cortiq_last_route(handle)` says which:
+  `portable_card`, `field_card` or `field_blocked` with a reason.
+- `save` writes into the `.cmf` file itself, so its SHA-256 changes and the
+  file has to be in a writable folder. "The file has changed since it was
+  opened" means another handle saved it: load it again and repeat the change.
+
+and the whole of the file's function calling:
+
+- `cortiq_chat_messages` takes the message array or
+  `{"messages": [...], "tools": [...]}` in the OpenAI shape, `tool_calls` and
+  `tool` turns included. The model's own template writes them.
+- `cortiq_last_usage(handle)`: `prompt_tokens`, `cached_tokens`,
+  `completion_tokens` and `finish_reason` of the last reply.
+- `cortiq_count_tokens(handle, messages_json)`: the exact size of a request,
+  without running it.
+- `cortiq_context_length(handle)`: the positions a conversation may take.
+  Embryo's window is opened to 65536 on the CPU; the engine's own limit is 32768.
+- `cortiq_last_route` names the lane (`tools`, `hermes`), a ready answer
+  (`about_...`) or `backbone`.
+- On a Mac run the examples with `CMF_GPU=0`: with Metal the engine reads a
+  lane's prompt a token at a time and keeps nothing for the next request.
 
 Compatible ready-to-run LFM3 text CMFs use the existing chat ABI. The chat
 path accepts text prompts only; raw LFM3 conversion and visual inputs are not

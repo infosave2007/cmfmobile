@@ -27,6 +27,8 @@ import 'inference_engine.dart';
 //               seed greedy enable_thinking builtin_tools; sticky per handle
 //   const char* cortiq_last_route(h);  — who answered, JSON
 //   const char* cortiq_last_tools(h);  — what calc and table did, JSON
+//   const char* cortiq_memory(h, request_json);  — the file's own cards and
+//               tables (Embryo alpha); NULL on error, or without a memory
 // Callbacks fire synchronously on the calling thread and the call blocks,
 // so generation runs in a worker isolate; cancellation is a shared byte in
 // native memory that the callback checks (returning false stops decoding).
@@ -83,6 +85,8 @@ typedef _SetPeerNative = ffi.Int32 Function(ffi.Pointer<Utf8>);
 typedef _SetPeerDart = int Function(ffi.Pointer<Utf8>);
 typedef _PeerStatsNative = ffi.Pointer<Utf8> Function();
 typedef _LastRouteNative = ffi.Pointer<Utf8> Function(ffi.Pointer<ffi.Void>);
+typedef _MemoryNative =
+    ffi.Pointer<Utf8> Function(ffi.Pointer<ffi.Void>, ffi.Pointer<Utf8>);
 typedef _SttTranscribeNative =
     ffi.Pointer<Utf8> Function(
       ffi.Pointer<ffi.Void>,
@@ -449,6 +453,15 @@ class NativeCortiqEngine extends InferenceEngine {
     _speech = isSpeech;
     _handle = ffi.Pointer.fromAddress(address);
     _loaded = model;
+    _context =
+        isDecision ||
+            isSpeech ||
+            _lib?.providesSymbol('cortiq_context_length') != true
+        ? 0
+        : _lib!.lookupFunction<
+            ffi.Int32 Function(ffi.Pointer<ffi.Void>),
+            int Function(ffi.Pointer<ffi.Void>)
+          >('cortiq_context_length')(_handle);
     // The pool exists only once a model is loaded, so this is the first
     // moment its real size is knowable — and on auto it is the only way to
     // know what the engine picked.
@@ -655,6 +668,10 @@ class NativeCortiqEngine extends InferenceEngine {
     final setOptions = _setOptions;
     if (setOptions == null || _handle == ffi.nullptr) return;
     final json = jsonEncode({
+      // Back to the file's values first: a penalty or a seed of one request
+      // is not the next one's (mobile runtime >= 0.9.61).
+      'reset': true,
+      ...request.sampling,
       'temperature': request.temperature,
       'top_p': request.topP,
       // Sticky per handle, so send it explicitly every time: false hides the
@@ -687,11 +704,46 @@ class NativeCortiqEngine extends InferenceEngine {
     if (_handle == ffi.nullptr) {
       return Stream.error(StateError('no model loaded'));
     }
+    _openTablesFor(request);
     final controller = StreamController<GenerationEvent>();
     _generations = _generations.then(
       (_) => _runGeneration(request, controller),
     );
     return controller.stream;
+  }
+
+  /// The runtime answers the tables of one project at a time. A message about
+  /// a table of another one opens it first, in the queue ahead of the answer.
+  void _openTablesFor(GenerationRequest request) {
+    final known = modelMemory;
+    if (known == null || !known.tables || request.raw) return;
+    if (request.messages.isEmpty ||
+        request.messages.last.role != ChatRole.user) {
+      return;
+    }
+    final project = known.projectFor(request.messages.last.content);
+    if (project == null || project == known.project) return;
+    modelMemory = known.withProject(project);
+    unawaited(
+      memory({'do': 'project', 'name': project}).catchError((_) {
+        // The answer then comes from the model; the next message tries again.
+        modelMemory = known;
+        return const <String, dynamic>{};
+      }),
+    );
+  }
+
+  static String _messagesJson(GenerationRequest request) {
+    final messages =
+        request.conversation ??
+        [
+          for (final m in request.messages)
+            {'role': m.role.name, 'content': m.content},
+        ];
+    final tools = request.tools;
+    return jsonEncode(
+      tools == null ? messages : {'messages': messages, 'tools': tools},
+    );
   }
 
   Future<void> _runGeneration(
@@ -711,13 +763,7 @@ class NativeCortiqEngine extends InferenceEngine {
     _applyOptions(request);
 
     final started = DateTime.now();
-    final messagesJson = jsonEncode([
-      for (final m in request.messages)
-        {'role': m.role.name, 'content': m.content},
-    ]);
-    final promptTokens = request.messages
-        .map((m) => DemoEngine.estimateTokens(m.content))
-        .fold<int>(0, (a, b) => a + b);
+    final messagesJson = _messagesJson(request);
 
     final done = Completer<void>();
     final receivePort = ReceivePort();
@@ -748,26 +794,35 @@ class NativeCortiqEngine extends InferenceEngine {
           final int count,
           final String route,
           final String tools,
+          final String usageText,
         ):
           final elapsed = DateTime.now().difference(started);
           final tokens = count >= 0 ? count : completionTokens;
           // The runtime's routing decision (`x_cortiq_route`): on a hit the
-          // reply is a lookup record word for word and count is 0.
+          // reply is a lookup record word for word and count is 0. The file's
+          // own memory answers the same way: a card, a table, or a refusal.
           final decided = _jsonObject(route);
-          final recordId = decided?['lookup_hit'] == true
+          final usage = _jsonObject(usageText);
+          final recordId =
+              decided?['lookup_hit'] == true || decided?['generated'] == false
               ? decided!['target']?.toString()
               : null;
           controller.add(
             GenerationEvent(
               done: true,
               stats: GenerationStats(
-                promptTokens: promptTokens,
+                promptTokens:
+                    usage?['prompt_tokens'] as int? ??
+                    InferenceEngine.estimatePromptTokens(request),
+                cachedTokens: usage?['cached_tokens'] as int? ?? 0,
                 completionTokens: tokens,
                 tokensPerSecond: elapsed.inMilliseconds > 0
                     ? tokens * 1000 / elapsed.inMilliseconds
                     : 0,
                 latencyMs: elapsed.inMilliseconds,
-                finishReason: cancelFlag.value != 0 ? 'cancelled' : 'stop',
+                finishReason: cancelFlag.value != 0
+                    ? 'cancelled'
+                    : usage?['finish_reason'] as String? ?? 'stop',
                 taskUsed: request.task,
                 recordId: recordId,
                 firstTokenMs: firstTokenMs,
@@ -892,6 +947,66 @@ class NativeCortiqEngine extends InferenceEngine {
             path,
             jsonEncode(body),
           ),
+        );
+        reply.complete(await done.future);
+      } catch (e, s) {
+        reply.completeError(e, s);
+      } finally {
+        _onWorkerLost = null;
+        port.close();
+      }
+    });
+    return reply.future;
+  }
+
+  /// One call to the memory of the loaded file, `{"do": "info"}` and the rest
+  /// of `cortiq_memory` in cortiq_ffi.h. Fails with the runtime's own text,
+  /// also for a file without a memory.
+  @override
+  Future<Map<String, dynamic>> memory(Map<String, dynamic> request) async =>
+      jsonDecode(await _ask('cortiq_memory', jsonEncode(request)))
+          as Map<String, dynamic>;
+
+  @override
+  Future<int> countTokens(GenerationRequest request) async {
+    if (_lib?.providesSymbol('cortiq_count_tokens') != true) {
+      return super.countTokens(request);
+    }
+    return int.parse(
+      await _ask('cortiq_count_tokens', _messagesJson(request)),
+    );
+  }
+
+  @override
+  int get contextLength => _context > 0 ? _context : super.contextLength;
+  int _context = 0;
+
+  /// One call of a runtime function that takes the handle and a JSON text.
+  Future<String> _ask(String function, String request) {
+    if (_decision || _speech || _unloading || _handle == ffi.nullptr) {
+      return Future.error(StateError('no chat model loaded'));
+    }
+    final reply = Completer<String>();
+    // Queued behind generations like a decision request: the worker runs one
+    // blocking native call at a time, and unload waits on this chain.
+    _generations = _generations.then((_) async {
+      final port = ReceivePort();
+      final done = Completer<String>();
+      _onWorkerLost = (message) {
+        if (!done.isCompleted) done.completeError(StateError(message));
+      };
+      port.listen((message) {
+        if (done.isCompleted) return;
+        if (message case ('asked', final String value)) {
+          done.complete(value);
+        } else if (message case ('error', final String error)) {
+          done.completeError(StateError(error));
+        }
+      });
+      try {
+        final commands = await _workerCommands();
+        commands.send(
+          _AskArgs(port.sendPort, _handle.address, function, request),
         );
         reply.complete(await done.future);
       } catch (e, s) {
@@ -1041,6 +1156,13 @@ class _DecisionArgs {
   final String method, path, body;
 }
 
+class _AskArgs {
+  const _AskArgs(this.sendPort, this.handle, this.function, this.request);
+  final SendPort sendPort;
+  final int handle;
+  final String function, request;
+}
+
 class _TranscribeArgs {
   const _TranscribeArgs(
     this.sendPort,
@@ -1112,6 +1234,15 @@ void _generateWorker(SendPort handshake) {
   } catch (_) {
     lastTools = null;
   }
+  _LastRouteNative? lastUsage;
+  try {
+    // Mobile runtime >= 0.9.61: the counts of the last reply.
+    lastUsage = lib.lookupFunction<_LastRouteNative, _LastRouteNative>(
+      'cortiq_last_usage',
+    );
+  } catch (_) {
+    lastUsage = null;
+  }
   _LastRouteNative? lastRoute;
   try {
     // cortiq-ffi >= 0.8.56: which lookup record (if any) answered.
@@ -1173,6 +1304,33 @@ void _generateWorker(SendPort handshake) {
       }
       return;
     }
+    if (message is _AskArgs) {
+      final request = message.request.toNativeUtf8();
+      try {
+        final handle = ffi.Pointer<ffi.Void>.fromAddress(message.handle);
+        final String? answer;
+        if (message.function == 'cortiq_count_tokens') {
+          final count = lib
+              .lookupFunction<
+                ffi.Int32 Function(ffi.Pointer<ffi.Void>, ffi.Pointer<Utf8>),
+                int Function(ffi.Pointer<ffi.Void>, ffi.Pointer<Utf8>)
+              >(message.function)(handle, request);
+          answer = count < 0 ? null : '$count';
+        } else {
+          final result = lib.lookupFunction<_MemoryNative, _MemoryNative>(
+            message.function,
+          )(handle, request);
+          answer = result == ffi.nullptr ? null : result.toDartString();
+        }
+        if (answer == null) throw StateError(lastError().toDartString());
+        message.sendPort.send(('asked', answer));
+      } catch (e) {
+        message.sendPort.send(('error', e.toString()));
+      } finally {
+        calloc.free(request);
+      }
+      return;
+    }
     final args = message as _GenArgs;
     final port = args.sendPort;
     try {
@@ -1213,7 +1371,12 @@ void _generateWorker(SendPort handshake) {
             final ptr = lastTools(ffi.Pointer.fromAddress(args.handleAddress));
             if (ptr != ffi.nullptr) tools = ptr.toDartString();
           }
-          port.send(('done', count, route, tools));
+          var usage = '{}';
+          if (lastUsage != null) {
+            final ptr = lastUsage(ffi.Pointer.fromAddress(args.handleAddress));
+            if (ptr != ffi.nullptr) usage = ptr.toDartString();
+          }
+          port.send(('done', count, route, tools, usage));
         }
       } finally {
         calloc.free(payloadPtr);

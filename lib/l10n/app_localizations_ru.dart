@@ -1092,4 +1092,158 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get toolNotRun =>
       'Модель просит этот инструмент; приложение его не запускает.';
+
+  @override
+  String get memoryTitle => 'Память модели';
+
+  @override
+  String get memoryNote =>
+      'Таблицы и ответы хранятся внутри файла модели открытым текстом. Удаление модели или её повторная загрузка сотрёт их.';
+
+  @override
+  String get memoryTables => 'Таблицы';
+
+  @override
+  String get memoryCards => 'Точные ответы';
+
+  @override
+  String get memoryTeach => 'Научить таблице';
+
+  @override
+  String get memoryAddCard => 'Добавить ответ';
+
+  @override
+  String get memoryCardHint =>
+      'Модель выдаёт этот ответ дословно, когда сообщение точно совпадает с вопросом.';
+
+  @override
+  String get memoryCardQuestion => 'Вопрос';
+
+  @override
+  String get memoryCardAnswer => 'Ответ';
+
+  @override
+  String get memoryLessonQuestion => 'Вопрос к таблице';
+
+  @override
+  String get memoryLessonQuestionHint =>
+      'По-русски или по-английски, например: В каком зале больше всего мест?';
+
+  @override
+  String get memoryLessonTable => 'Таблица (CSV)';
+
+  @override
+  String get memoryLessonTableHint =>
+      'В заголовке id и две колонки. Имена строк и колонок латиницей, значения — целые числа до 1 000 000.';
+
+  @override
+  String get memoryNames => 'Как это называть';
+
+  @override
+  String get memoryNamesHint =>
+      'Чтобы узнавать вопросы, модели нужны названия на двух языках. Все четыре должны отличаться.';
+
+  @override
+  String get memorySwap => 'Поменять колонки местами';
+
+  @override
+  String get memoryNameEntity => 'Что такое одна строка';
+
+  @override
+  String memoryNameColumn(String column) {
+    return 'Колонка $column';
+  }
+
+  @override
+  String memoryNameMul(String a, String b) {
+    return '$a × $b, всего';
+  }
+
+  @override
+  String get memoryCheck => 'Проверить';
+
+  @override
+  String get memoryIsRight => 'Ответ верный?';
+
+  @override
+  String get memoryYes => 'Да, запомнить';
+
+  @override
+  String get memoryNo => 'Нет';
+
+  @override
+  String get memoryReword =>
+      'Ничего не сохранено. Задайте вопрос другими словами, назовите в нём колонку и проверьте ещё раз.';
+
+  @override
+  String memoryNewWords(String words) {
+    return 'Новые слова, которые она поймёт: $words';
+  }
+
+  @override
+  String get memoryUnread =>
+      'Вопрос не удалось прочитать. Спросите об одной колонке простыми словами, без условий.';
+
+  @override
+  String get memorySaved => 'Сохранено в файле модели';
+
+  @override
+  String get memoryKnown => 'Модель это уже знает';
+
+  @override
+  String get memoryFailed => 'Не удалось сохранить';
+
+  @override
+  String memoryRemoveConfirm(String name) {
+    return 'Убрать «$name» из модели?';
+  }
+
+  @override
+  String get memoryEraseWarning =>
+      'Вместе с моделью сотрутся сохранённые в ней таблицы и ответы.';
+
+  @override
+  String get memoryReplaceTitle => 'Заменить модель?';
+
+  @override
+  String memoryReplaceBody(String name) {
+    return '$name уже есть на устройстве. В новом файле не будет таблиц и ответов, которые вы добавили.';
+  }
+
+  @override
+  String get memoryReplace => 'Заменить';
+
+  @override
+  String get memoryUnknownTable =>
+      'Этой таблице модель не учили, поэтому ответ может быть догадкой.';
+
+  @override
+  String get memoryTeachThis => 'Научить этой таблице';
+
+  @override
+  String get memoryPickColumn => 'Что считать?';
+
+  @override
+  String get memoryOpSum => 'всего';
+
+  @override
+  String get memoryOpMax => 'наибольшее значение';
+
+  @override
+  String get memoryOpMin => 'наименьшее значение';
+
+  @override
+  String get memoryOpArgmax => 'где больше всего';
+
+  @override
+  String get memoryOpArgmin => 'где меньше всего';
+
+  @override
+  String get statsCard => 'точный ответ';
+
+  @override
+  String get statsTable => 'посчитано по таблице';
+
+  @override
+  String get statsNoAnswer => 'нет ответа';
 }
