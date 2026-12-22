@@ -453,6 +453,15 @@ class NativeCortiqEngine extends InferenceEngine {
     _speech = isSpeech;
     _handle = ffi.Pointer.fromAddress(address);
     _loaded = model;
+    _context =
+        isDecision ||
+            isSpeech ||
+            _lib?.providesSymbol('cortiq_context_length') != true
+        ? 0
+        : _lib!.lookupFunction<
+            ffi.Int32 Function(ffi.Pointer<ffi.Void>),
+            int Function(ffi.Pointer<ffi.Void>)
+          >('cortiq_context_length')(_handle);
     // The pool exists only once a model is loaded, so this is the first
     // moment its real size is knowable — and on auto it is the only way to
     // know what the engine picked.
@@ -659,6 +668,10 @@ class NativeCortiqEngine extends InferenceEngine {
     final setOptions = _setOptions;
     if (setOptions == null || _handle == ffi.nullptr) return;
     final json = jsonEncode({
+      // Back to the file's values first: a penalty or a seed of one request
+      // is not the next one's (mobile runtime >= 0.9.61).
+      'reset': true,
+      ...request.sampling,
       'temperature': request.temperature,
       'top_p': request.topP,
       // Sticky per handle, so send it explicitly every time: false hides the
@@ -720,6 +733,19 @@ class NativeCortiqEngine extends InferenceEngine {
     );
   }
 
+  static String _messagesJson(GenerationRequest request) {
+    final messages =
+        request.conversation ??
+        [
+          for (final m in request.messages)
+            {'role': m.role.name, 'content': m.content},
+        ];
+    final tools = request.tools;
+    return jsonEncode(
+      tools == null ? messages : {'messages': messages, 'tools': tools},
+    );
+  }
+
   Future<void> _runGeneration(
     GenerationRequest request,
     StreamController<GenerationEvent> controller,
@@ -737,13 +763,7 @@ class NativeCortiqEngine extends InferenceEngine {
     _applyOptions(request);
 
     final started = DateTime.now();
-    final messagesJson = jsonEncode([
-      for (final m in request.messages)
-        {'role': m.role.name, 'content': m.content},
-    ]);
-    final promptTokens = request.messages
-        .map((m) => DemoEngine.estimateTokens(m.content))
-        .fold<int>(0, (a, b) => a + b);
+    final messagesJson = _messagesJson(request);
 
     final done = Completer<void>();
     final receivePort = ReceivePort();
@@ -774,6 +794,7 @@ class NativeCortiqEngine extends InferenceEngine {
           final int count,
           final String route,
           final String tools,
+          final String usageText,
         ):
           final elapsed = DateTime.now().difference(started);
           final tokens = count >= 0 ? count : completionTokens;
@@ -781,6 +802,7 @@ class NativeCortiqEngine extends InferenceEngine {
           // reply is a lookup record word for word and count is 0. The file's
           // own memory answers the same way: a card, a table, or a refusal.
           final decided = _jsonObject(route);
+          final usage = _jsonObject(usageText);
           final recordId =
               decided?['lookup_hit'] == true || decided?['generated'] == false
               ? decided!['target']?.toString()
@@ -789,13 +811,18 @@ class NativeCortiqEngine extends InferenceEngine {
             GenerationEvent(
               done: true,
               stats: GenerationStats(
-                promptTokens: promptTokens,
+                promptTokens:
+                    usage?['prompt_tokens'] as int? ??
+                    InferenceEngine.estimatePromptTokens(request),
+                cachedTokens: usage?['cached_tokens'] as int? ?? 0,
                 completionTokens: tokens,
                 tokensPerSecond: elapsed.inMilliseconds > 0
                     ? tokens * 1000 / elapsed.inMilliseconds
                     : 0,
                 latencyMs: elapsed.inMilliseconds,
-                finishReason: cancelFlag.value != 0 ? 'cancelled' : 'stop',
+                finishReason: cancelFlag.value != 0
+                    ? 'cancelled'
+                    : usage?['finish_reason'] as String? ?? 'stop',
                 taskUsed: request.task,
                 recordId: recordId,
                 firstTokenMs: firstTokenMs,
@@ -936,27 +963,42 @@ class NativeCortiqEngine extends InferenceEngine {
   /// of `cortiq_memory` in cortiq_ffi.h. Fails with the runtime's own text,
   /// also for a file without a memory.
   @override
-  Future<Map<String, dynamic>> memory(Map<String, dynamic> request) {
+  Future<Map<String, dynamic>> memory(Map<String, dynamic> request) async =>
+      jsonDecode(await _ask('cortiq_memory', jsonEncode(request)))
+          as Map<String, dynamic>;
+
+  @override
+  Future<int> countTokens(GenerationRequest request) async {
+    if (_lib?.providesSymbol('cortiq_count_tokens') != true) {
+      return super.countTokens(request);
+    }
+    return int.parse(
+      await _ask('cortiq_count_tokens', _messagesJson(request)),
+    );
+  }
+
+  @override
+  int get contextLength => _context > 0 ? _context : super.contextLength;
+  int _context = 0;
+
+  /// One call of a runtime function that takes the handle and a JSON text.
+  Future<String> _ask(String function, String request) {
     if (_decision || _speech || _unloading || _handle == ffi.nullptr) {
       return Future.error(StateError('no chat model loaded'));
     }
-    final reply = Completer<Map<String, dynamic>>();
+    final reply = Completer<String>();
     // Queued behind generations like a decision request: the worker runs one
     // blocking native call at a time, and unload waits on this chain.
     _generations = _generations.then((_) async {
       final port = ReceivePort();
-      final done = Completer<Map<String, dynamic>>();
+      final done = Completer<String>();
       _onWorkerLost = (message) {
         if (!done.isCompleted) done.completeError(StateError(message));
       };
       port.listen((message) {
         if (done.isCompleted) return;
-        if (message case ('memory', final String value)) {
-          try {
-            done.complete(jsonDecode(value) as Map<String, dynamic>);
-          } catch (e, s) {
-            done.completeError(e, s);
-          }
+        if (message case ('asked', final String value)) {
+          done.complete(value);
         } else if (message case ('error', final String error)) {
           done.completeError(StateError(error));
         }
@@ -964,7 +1006,7 @@ class NativeCortiqEngine extends InferenceEngine {
       try {
         final commands = await _workerCommands();
         commands.send(
-          _MemoryArgs(port.sendPort, _handle.address, jsonEncode(request)),
+          _AskArgs(port.sendPort, _handle.address, function, request),
         );
         reply.complete(await done.future);
       } catch (e, s) {
@@ -1114,11 +1156,11 @@ class _DecisionArgs {
   final String method, path, body;
 }
 
-class _MemoryArgs {
-  const _MemoryArgs(this.sendPort, this.handle, this.request);
+class _AskArgs {
+  const _AskArgs(this.sendPort, this.handle, this.function, this.request);
   final SendPort sendPort;
   final int handle;
-  final String request;
+  final String function, request;
 }
 
 class _TranscribeArgs {
@@ -1192,6 +1234,15 @@ void _generateWorker(SendPort handshake) {
   } catch (_) {
     lastTools = null;
   }
+  _LastRouteNative? lastUsage;
+  try {
+    // Mobile runtime >= 0.9.61: the counts of the last reply.
+    lastUsage = lib.lookupFunction<_LastRouteNative, _LastRouteNative>(
+      'cortiq_last_usage',
+    );
+  } catch (_) {
+    lastUsage = null;
+  }
   _LastRouteNative? lastRoute;
   try {
     // cortiq-ffi >= 0.8.56: which lookup record (if any) answered.
@@ -1253,17 +1304,26 @@ void _generateWorker(SendPort handshake) {
       }
       return;
     }
-    if (message is _MemoryArgs) {
+    if (message is _AskArgs) {
       final request = message.request.toNativeUtf8();
       try {
-        final call = lib.lookupFunction<_MemoryNative, _MemoryNative>(
-          'cortiq_memory',
-        );
-        final result = call(ffi.Pointer.fromAddress(message.handle), request);
-        if (result == ffi.nullptr) {
-          throw StateError(lastError().toDartString());
+        final handle = ffi.Pointer<ffi.Void>.fromAddress(message.handle);
+        final String? answer;
+        if (message.function == 'cortiq_count_tokens') {
+          final count = lib
+              .lookupFunction<
+                ffi.Int32 Function(ffi.Pointer<ffi.Void>, ffi.Pointer<Utf8>),
+                int Function(ffi.Pointer<ffi.Void>, ffi.Pointer<Utf8>)
+              >(message.function)(handle, request);
+          answer = count < 0 ? null : '$count';
+        } else {
+          final result = lib.lookupFunction<_MemoryNative, _MemoryNative>(
+            message.function,
+          )(handle, request);
+          answer = result == ffi.nullptr ? null : result.toDartString();
         }
-        message.sendPort.send(('memory', result.toDartString()));
+        if (answer == null) throw StateError(lastError().toDartString());
+        message.sendPort.send(('asked', answer));
       } catch (e) {
         message.sendPort.send(('error', e.toString()));
       } finally {
@@ -1311,7 +1371,12 @@ void _generateWorker(SendPort handshake) {
             final ptr = lastTools(ffi.Pointer.fromAddress(args.handleAddress));
             if (ptr != ffi.nullptr) tools = ptr.toDartString();
           }
-          port.send(('done', count, route, tools));
+          var usage = '{}';
+          if (lastUsage != null) {
+            final ptr = lastUsage(ffi.Pointer.fromAddress(args.handleAddress));
+            if (ptr != ffi.nullptr) usage = ptr.toDartString();
+          }
+          port.send(('done', count, route, tools, usage));
         }
       } finally {
         calloc.free(payloadPtr);

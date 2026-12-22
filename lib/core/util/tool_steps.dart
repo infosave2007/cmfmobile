@@ -168,24 +168,3 @@ const engineTools = <Map<String, dynamic>>[
     },
   },
 ];
-
-/// The system turn that offers [tools] to an Embryo model, in the format it
-/// was trained on: one JSON object a line. [system] is the caller's own text.
-String toolSystemTurn(List<Map<String, dynamic>> tools, {String system = ''}) {
-  final lines = tools.map(toolJson).join('\n');
-  return '${system.trim().isEmpty ? '' : '${system.trim()}\n\n'}'
-      'You have access to the following tools. To call a tool, reply with a '
-      'JSON object inside <tool_call></tool_call> tags: {"name": <tool name>, '
-      '"arguments": <arguments object>}.\n'
-      "If none of the provided tools can solve the user's request, reply "
-      'directly in plain text without calling a tool.\n'
-      '<tools>\n$lines\n</tools>';
-}
-
-/// JSON with a space after every colon and comma, as the training text has it.
-String toolJson(Object? v) => switch (v) {
-  final Map<dynamic, dynamic> m =>
-    '{${m.entries.map((e) => '${jsonEncode(e.key)}: ${toolJson(e.value)}').join(', ')}}',
-  final List<dynamic> l => '[${l.map(toolJson).join(', ')}]',
-  _ => jsonEncode(v),
-};

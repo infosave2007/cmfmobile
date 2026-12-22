@@ -17,6 +17,7 @@ import '../../core/util/plain_math.dart';
 import '../../core/util/reasoning.dart';
 import '../../core/util/tool_steps.dart';
 import '../../core/util/wav.dart';
+import '../../core/util/ready_questions.dart';
 import '../../data/models/chat.dart';
 import '../../data/models/companion.dart';
 import '../../data/models/model_memory.dart';
@@ -475,6 +476,11 @@ class _EmptyState extends ConsumerWidget {
     final example = memory == null || !memory.tables
         ? null
         : _tableExample(memory, Localizations.localeOf(context).languageCode);
+    final embryo = ref.watch(
+      engineControllerProvider.select(
+        (s) => s.memory != null && s.loadedModel?.meta?.isEmbryo == true,
+      ),
+    );
     // Centred when there is room, scrollable when there is not. The keyboard
     // takes about half a phone's height, and a plain Center can only overflow:
     // the suggestion chips were being cut off with nothing to scroll.
@@ -541,12 +547,19 @@ class _EmptyState extends ConsumerWidget {
                   children: [
                     for (final s in [
                       ?example,
-                      l.chatSuggestion1,
-                      l.chatSuggestion2,
-                      l.chatSuggestion3,
+                      if (embryo)
+                        ...firstQuestions(
+                          Localizations.localeOf(context).languageCode,
+                        )
+                      else ...[
+                        l.chatSuggestion1,
+                        l.chatSuggestion2,
+                        l.chatSuggestion3,
+                      ],
                     ])
-                      ActionChip(
-                        label: Text(s, style: const TextStyle(fontSize: 12)),
+                      _QuestionButton(
+                        // A table goes along unseen: its question is enough.
+                        s.split('\n').first,
                         onPressed: () => onSuggestion(s),
                       ),
                   ],
@@ -554,6 +567,60 @@ class _EmptyState extends ConsumerWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// A question to tap. It looks like a chip and grows with a long text, which
+/// a chip cuts at the first line.
+class _QuestionButton extends StatelessWidget {
+  const _QuestionButton(this.text, {required this.onPressed});
+
+  final String text;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: scheme.onSurface,
+        minimumSize: const Size(0, 34),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        side: BorderSide(color: scheme.outlineVariant),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        textStyle: Theme.of(
+          context,
+        ).textTheme.labelLarge?.copyWith(fontSize: 12),
+      ),
+      onPressed: onPressed,
+      child: Text(text),
+    );
+  }
+}
+
+/// The questions a ready answer invites to, a tap away.
+class _NextQuestions extends ConsumerWidget {
+  const _NextQuestions(this.questions);
+
+  final List<String> questions;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (questions.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 0, 6, 2),
+      child: Wrap(
+        spacing: 8,
+        children: [
+          for (final q in questions)
+            _QuestionButton(
+              q,
+              onPressed: () =>
+                  ref.read(chatControllerProvider.notifier).send(q, const []),
+            ),
+        ],
       ),
     );
   }
@@ -666,7 +733,8 @@ class _MessageBubble extends ConsumerWidget {
             _StreamingReply(text: streamText)
           else if (message.reported)
             _ReportedReply(content: message.content)
-          else if (MemoryReply.of(message.stats?.route) != null)
+          else if (MemoryReply.of(message.stats?.route) != null ||
+              isReadyAnswer(message.stats?.recordId))
             // Word for word from the file, line breaks included.
             SelectableText(message.content)
           else
@@ -687,6 +755,10 @@ class _MessageBubble extends ConsumerWidget {
         ),
         if (!isUser && !generating && question != null)
           MemoryHint(reply: message, question: question!, isLast: isLast),
+        if (!isUser && !generating && isLast && message.stats?.recordId != null)
+          _NextQuestions(
+            readyQuestions(message.stats!.recordId!, message.content),
+          ),
         if (!isUser &&
             (message.stats != null || onRegenerate != null || canReport))
           Padding(
@@ -1080,6 +1152,7 @@ class _StatsLine extends StatelessWidget {
               'portable_card' => l.statsCard,
               'field_card' => l.statsTable,
               'field_blocked' => l.statsNoAnswer,
+              final id when isReadyAnswer(id) => l.statsCard,
               final id => l.statsRecord(id!),
             },
           ]

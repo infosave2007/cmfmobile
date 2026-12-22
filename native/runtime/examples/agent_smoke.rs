@@ -1,7 +1,7 @@
 //! Requests through the C ABI on this machine, as the app makes them.
 //!
 //! `cargo run --release --example agent_smoke -- FILE.cmf requests.jsonl`,
-//! one request a line: `{"messages": [...]}` or `{"prompt": "..."}`, with
+//! one request a line: `{"messages": [...], "tools": [...]}` or `{"prompt": "..."}`, with
 //! optional `max_tokens`, `options` (the JSON of `cortiq_set_options`).
 //! Prints one JSON line a request: the streamed text, the route, the tools.
 
@@ -19,6 +19,8 @@ fn text(p: *const c_char) -> String {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    // As the app loads a model: the GPU is off unless asked for.
+    cortiq_ffi::cortiq_set_gpu(std::env::var("GPU").as_deref() == Ok("1"));
     let file = CString::new(args[1].as_str()).unwrap();
     let h = cortiq_ffi::cortiq_load(file.as_ptr());
     assert!(!h.is_null(), "{}", text(cortiq_ffi::cortiq_last_error()));
@@ -36,7 +38,8 @@ fn main() {
             let p = CString::new(p).unwrap();
             cortiq_ffi::cortiq_complete(h, p.as_ptr(), max, Some(on_token), user)
         } else {
-            let m = CString::new(r["messages"].to_string()).unwrap();
+            let m = serde_json::json!({"messages": r["messages"], "tools": r["tools"]});
+            let m = CString::new(m.to_string()).unwrap();
             cortiq_ffi::cortiq_chat_messages(h, m.as_ptr(), max, Some(on_token), user)
         };
         let error = if n < 0 { text(cortiq_ffi::cortiq_last_error()) } else { String::new() };
@@ -47,6 +50,7 @@ fn main() {
                 "id": r["id"], "tokens": n, "ms": t0.elapsed().as_millis() as u64, "text": out, "error": error,
                 "route": parse(text(cortiq_ffi::cortiq_last_route(h))),
                 "tools": parse(text(cortiq_ffi::cortiq_last_tools(h))),
+                "usage": parse(text(cortiq_ffi::cortiq_last_usage(h))),
             })
         );
     }

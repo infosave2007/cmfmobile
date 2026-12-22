@@ -1,4 +1,5 @@
 • Embryo-340M answers questions about your tables: paste a question and a small CSV table.
 • Teach it a table of your own with one example, or save an exact answer. It all stays in the model file on your phone.
 • When a question is unclear, the model asks which column you mean instead of guessing.
-• The phone's API server now has the OpenAI Responses API (/v1/responses).
+• Suggested questions are buttons under Embryo's answers.
+• The phone's API server now has the OpenAI Responses API (/v1/responses) and function calling for agents.

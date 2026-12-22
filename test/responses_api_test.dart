@@ -191,8 +191,8 @@ void main() {
       'input': 'Weather in Riga?',
       'tools': [tool],
     });
-    expect(turns().first.$1, 'system');
-    expect(turns().first.$2, contains('"name": "weather"'));
+    // The model's own template writes the functions, so they go as they are.
+    expect(engine.requests.last.tools!.single['function']['name'], 'weather');
     final output = r['output'] as List;
     expect([for (final o in output) o['type']], ['message', 'function_call']);
     expect(output[0]['content'][0]['text'], 'Let me see.');
@@ -213,8 +213,35 @@ void main() {
       'tool_choice': 'none',
     });
     expect(turns().map((t) => t.$1), ['user', 'assistant', 'tool']);
-    expect(turns()[1].$2, contains('<tool_call>{"name": "weather"'));
-    expect(turns()[2].$2, contains('{"sky":"clear"}'));
+    expect(engine.requests.last.tools, isNull);
+    final sent = engine.requests.last.conversation!;
+    expect(sent[1]['content'], 'Let me see.');
+    expect(sent[1]['tool_calls'][0]['function'], {
+      'name': 'weather',
+      'arguments': '{"city":"Riga"}',
+    });
+    expect(sent[2]['tool_call_id'], output[1]['call_id']);
+    expect(sent[2]['content'], '{"sky":"clear"}');
+  });
+
+  test('sampling, effort and token counts pass through', () async {
+    await ok('POST', '/v1/responses', {
+      'input': 'Hi',
+      'reasoning': {'effort': 'none'},
+      'top_k': 5,
+      'seed': 7,
+    });
+    expect(engine.requests.last.disableThinking, true);
+    expect(engine.requests.last.sampling, {'top_k': 5, 'seed': 7});
+    await ok('POST', '/v1/responses', {
+      'input': 'Hi',
+      'reasoning': {'effort': 'xhigh'},
+    });
+    expect(engine.requests.last.disableThinking, false);
+    final count = await ok('POST', '/v1/responses/input_tokens', {
+      'input': 'Hello there',
+    });
+    expect(count['input_tokens'], greaterThan(0));
   });
 
   test('the stream sends typed, numbered events that add up', () async {

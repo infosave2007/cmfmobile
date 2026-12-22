@@ -47,7 +47,7 @@ Chat tab shows a microphone instead of the text field (tap to record, tap to
 stop) and a button that transcribes a WAV file. Everything runs on the
 device; the recording is a temporary file deleted after the run.
 
-### Embryo's memory (1.3.14, Cortiq 0.9.53)
+### Embryo's memory (1.3.14, Cortiq 0.9.61)
 
 `infosave/Embryo-340M-cmf` carries a memory inside the model file. The book icon
 above the chat opens it.
@@ -62,6 +62,9 @@ above the chat opens it.
 - **Exact answers.** A question and its answer, given back word for word.
 - A question the memory cannot answer is refused, with the columns to choose from
   or the words it does not know.
+
+The file also answers questions about itself in seven languages from ready
+records, at once; the questions such an answer suggests are buttons under it.
 
 Everything is written into the `.cmf` file as plain text. Deleting the model or
 downloading it again erases it; the app warns about both. The same memory answers
@@ -128,12 +131,22 @@ requests to the phone's API.
   | `GET`, `DELETE /v1/responses/{id}` · `GET …/input_items` · `POST …/cancel` · `POST /v1/responses/input_tokens` | A stored response, its input, stopping a background one, the size of a request |
   | `POST /v1/conversations` · `GET`, `DELETE /v1/conversations/{id}` · `GET …/items` | Conversations for `conversation` |
   | `POST /v1/completions` | Legacy completions |
-  | `GET /v1/models` | Loaded model |
+  | `GET /v1/models` · `GET /v1/models/{id}` | Loaded model with its context size |
   | `GET /v1/cortiq/status` | Uptime, tokens, tok/s |
   | `GET /v1/cortiq/masks` | Task masks baked into the model |
   | `POST /v1/cortiq/switch` | Switch active task |
-  | `GET /healthz` | Health check |
+  | `GET /health`, `GET /healthz` | Health check |
 
+- **Function calling** in chat and Responses: `tools`, `tool_choice` (`auto`,
+  `none` or one function), parallel calls, streamed calls and `tool` results. The model's own chat
+  template writes them, so any model whose template knows functions can use them
+- `response_format` for JSON, the usual sampling fields, `reasoning_effort`,
+  `stream_options.include_usage` and `cached_tokens` in the usage. A long prompt
+  that begins like the last one is read only from where they differ
+- Agents (Hermes and others) can use the phone as their model. Embryo-340M takes
+  conversations of up to 65 536 tokens (Hermes refuses less than 64 000) and has a
+  part trained for Hermes; it is a small model, so let the agent ask before it
+  writes or deletes anything
 - QR code with the base URL, LAN address list, request log, live counters
 - Optional **Bearer-token auth** (a mobile addition — the desktop server is local-first)
 - Keep-awake while serving
@@ -171,7 +184,7 @@ flutter run
 ```
 
 **The app ships with the real Cortiq runtime** — Android and iOS artifacts are
-built from the pinned **Cortiq 0.9.53** source in CI, including this app's
+built from the pinned **Cortiq 0.9.61** source in CI, including this app's
 Decision and speech-to-text adapters. Generated `.so` and `.a` files are intentionally not stored
 in Git; the shared native-build action produces every Android ABI and the iOS
 static library before packaging. If a development build lacks that library,

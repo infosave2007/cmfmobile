@@ -97,7 +97,10 @@ int32_t cortiq_complete(void *handle, const char *prompt,
 /* Multi-turn chat: messages_json is [{"role": "...", "content": "..."},
  * ...] rendered through the file's own chat template (roles the
  * template knows — typically system / user / assistant). Same
- * streaming/return contract as cortiq_chat. */
+ * streaming/return contract as cortiq_chat. The mobile runtime also takes
+ * {"messages": [...], "tools": [...]}, messages with tool_calls, tool_call_id
+ * and reasoning_content included: the template offers the functions, the
+ * router reads them, and an Embryo reply calls only these. */
 int32_t cortiq_chat_messages(void *handle, const char *messages_json,
                              uint32_t max_tokens, cortiq_token_cb cb,
                              void *user);
@@ -150,11 +153,28 @@ const char *cortiq_memory(void *handle, const char *request_json);
  * Borrowed until the next JSON getter. */
 const char *cortiq_last_tools(void *handle);
 
+/* The counts of the last generate: {"prompt_tokens","cached_tokens" (not read
+ * again),"completion_tokens","finish_reason"}. Mobile runtime only. Borrowed
+ * until the next JSON getter. */
+const char *cortiq_last_usage(void *handle);
+
+/* The positions a conversation may take, prompt and answer together: 32768 or
+ * less, what the file allows for a Turbo file, 65536 for Embryo on the CPU
+ * (agents such as Hermes refuse less than 64000), CMF_MAX_SEQ where it is set.
+ * Mobile runtime only. */
+int32_t cortiq_context_length(void *handle);
+
+/* How many tokens the messages_json of cortiq_chat_messages takes, or -1.
+ * Generates nothing. Mobile runtime only. */
+int32_t cortiq_count_tokens(void *handle, const char *messages_json);
+
 /* Partial sampler options as JSON — absent keys keep their current
  * values; applies to every later generate on this handle. Keys:
  * temperature, top_p, top_k, repetition_penalty, min_p, seed,
  * greedy (true = argmax), enable_thinking (false = the template's direct
- * answer), builtin_tools (true = run calc and table calls, mobile runtime). Defaults: 0.7 / 0.9 / 40 / 1.1 / 0.05 /
+ * answer), presence_penalty, and in the mobile runtime builtin_tools (true =
+ * run calc and table calls) and reset (true = the file's own sampling first,
+ * so nothing stays of the last request). Defaults: 0.7 / 0.9 / 40 / 1.1 / 0.05 /
  * random. Returns 0, or -1. */
 int32_t cortiq_set_options(void *handle, const char *options_json);
 

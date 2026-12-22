@@ -17,79 +17,9 @@ use std::sync::{Arc, Mutex};
 
 use cortiq_core::CmfModel;
 use cortiq_engine::chat_memory::{ChatMemory, Reply};
-use cortiq_engine::lookup::{self, LookupMode, LookupOutcome, LookupTables};
-use cortiq_engine::router::{self, RouteDecision, RouteOptions, RouteTarget};
+use cortiq_engine::lookup::{LookupMode, LookupOutcome};
+use cortiq_engine::tokenizer::Tokenizer;
 use cortiq_engine::{Pipeline, SamplerConfig};
-
-/// The routing step of a chat turn on a file with lookup records: the engine
-/// calls `SkillRouter::decide_lookup_turns` makes for `cortiq serve`, without
-/// the server. φ runs on a DEDICATED backbone pipeline: its prefill resets the
-/// sequence state, and on the generation pipeline that would throw away the
-/// conversation's KV prefix.
-struct LookupRouter {
-    probe: Mutex<Pipeline>,
-    tables: Arc<LookupTables>,
-}
-
-impl LookupRouter {
-    /// `None` for a file without router policy v2 or lookup records, and for
-    /// a V4.1 file, which never routes: those chats stay unchanged.
-    fn open(model: &Arc<CmfModel>) -> Result<Option<Self>, String> {
-        let tables = lookup::tables_of(model);
-        if !router::is_router_v2(model) || !tables.any() || model.arch().deepseek_v41.is_some() {
-            return Ok(None);
-        }
-        for id in tables.ids() {
-            tables.get(&id)?;
-        }
-        let probe = Pipeline::from_model(model, SamplerConfig::default())
-            .map_err(|e| format!("router probe: {e}"))?;
-        Ok(Some(Self {
-            probe: Mutex::new(probe),
-            tables,
-        }))
-    }
-
-    /// `turns` are the user messages, the last one first. There are no skill
-    /// lanes behind the C ABI: an ordinary skill's pick runs the backbone.
-    fn decide(
-        &self,
-        model: &Arc<CmfModel>,
-        turns: &[&str],
-    ) -> Result<(RouteDecision, LookupOutcome), String> {
-        let opts = RouteOptions::default();
-        let mut probe = self
-            .probe
-            .lock()
-            .map_err(|_| "router probe mutex poisoned")?;
-        let frame = router::chat_frame(&probe.tokenizer);
-        // φ stays on the host: the router is fitted on the exact φ, and on a
-        // phone the per-op GPU path spends minutes arbitrating its first walk.
-        let d = cortiq_engine::gpu::cpu_scope(|| {
-            router::route_turns_keyed(model, &mut probe, turns, opts)
-        });
-        drop(probe);
-        let d = router::enforce_prompt_contract(&model.header, d, frame, false).0;
-        let gate = lookup::KeyFirstGate::new(opts, frame);
-        let (d, outcome) =
-            lookup::resolve_lookup_gated(&self.tables, d, Some(gate), turns, LookupMode::Answer)?;
-        if outcome == LookupOutcome::NotLookup && d.skill().is_some() {
-            let reason = format!(
-                "no skill lanes in the C ABI: the backbone runs [decision was: {}]",
-                d.reason
-            );
-            return Ok((
-                RouteDecision {
-                    target: RouteTarget::Backbone,
-                    routing: d.routing,
-                    reason,
-                },
-                outcome,
-            ));
-        }
-        Ok((d, outcome))
-    }
-}
 
 /// The file's own memory: approved cards, taught tables and lessons. It reads
 /// questions on a backbone pipeline of its own, built on first use: on the
@@ -131,6 +61,9 @@ struct Ctx {
     /// geometry to a peer without reopening the file.
     model: Arc<CmfModel>,
     pipeline: Mutex<Pipeline>,
+    /// Positions a conversation may take ([`agent::widen`]).
+    context: usize,
+    tokenizer: Arc<Tokenizer>,
     /// Clone of the pipeline's cancel flag — reachable while the
     /// pipeline mutex is held by a running generation.
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -139,18 +72,18 @@ struct Ctx {
     /// default; `Some(false)` makes the model answer directly instead of
     /// emitting a `<think>` block. Set through `cortiq_set_options`.
     enable_thinking: Mutex<Option<bool>>,
-    /// Set for a file with lookup records.
-    router: Option<LookupRouter>,
+    /// Set for a file whose router can hand a request to a record or a task.
+    router: Option<agent::Router>,
     /// Set for a file with a memory of its own (`cortiq_memory`).
     memory: Option<Mutex<MemoryHost>>,
     /// The decision of the last generate as JSON (`cortiq_last_route`).
     last_route: Mutex<String>,
-    /// Set for a file whose router can hand a request to a task (mobile).
-    tasks: Option<agent::TaskRouter>,
     /// Sticky `builtin_tools`: `calc` and `table` calls are answered here.
     builtin_tools: std::sync::atomic::AtomicBool,
     /// What the built-in tools did in the last generate (`cortiq_last_tools`).
     last_tools: Mutex<String>,
+    /// The counts of the last generate (`cortiq_last_usage`).
+    last_usage: Mutex<String>,
 }
 
 thread_local! {
@@ -221,16 +154,19 @@ pub extern "C" fn cortiq_load(path: *const c_char) -> *mut c_void {
         // start from: Embryo's `loop_stop` lives there.
         let sampler = SamplerConfig::from_provenance(model.header.provenance.as_ref());
         let pipeline = match Pipeline::from_model(&model, sampler) {
-            Ok(p) => p,
+            Ok(mut p) => {
+                agent::widen(&model, &mut p);
+                p
+            }
             Err(e) => {
                 set_error(&format!("pipeline: {e}"));
                 return std::ptr::null_mut();
             }
         };
-        let router = match LookupRouter::open(&model) {
+        let router = match agent::Router::open(&model, &pipeline.cancel) {
             Ok(r) => r,
             Err(e) => {
-                set_error(&format!("lookup: {e}"));
+                set_error(&format!("router: {e}"));
                 return std::ptr::null_mut();
             }
         };
@@ -247,29 +183,19 @@ pub extern "C" fn cortiq_load(path: *const c_char) -> *mut c_void {
                 return std::ptr::null_mut();
             }
         };
-        // A file with lookup records keeps the upstream routing.
-        let tasks = match &router {
-            Some(_) => Ok(None),
-            None => agent::TaskRouter::open(&model, &pipeline.cancel),
-        };
-        let tasks = match tasks {
-            Ok(t) => t,
-            Err(e) => {
-                set_error(&format!("tasks: {e}"));
-                return std::ptr::null_mut();
-            }
-        };
         Box::into_raw(Box::new(Ctx {
             model,
             memory,
             cancel: pipeline.cancel.clone(),
+            tokenizer: pipeline.tokenizer.clone(),
+            context: pipeline.kv_cache.max_seq_len,
             pipeline: Mutex::new(pipeline),
             enable_thinking: Mutex::new(None),
             router,
             last_route: Mutex::new("{}".to_string()),
-            tasks,
             builtin_tools: std::sync::atomic::AtomicBool::new(false),
             last_tools: Mutex::new("{}".to_string()),
+            last_usage: Mutex::new("{}".to_string()),
         })) as *mut c_void
     });
     result.unwrap_or_else(|_| {
@@ -376,7 +302,7 @@ pub extern "C" fn cortiq_free(handle: *mut c_void) {
     }
     let _ = catch_unwind(AssertUnwindSafe(|| {
         let ctx = unsafe { Box::from_raw(handle as *mut Ctx) };
-        lookup::release_tables(&ctx.model);
+        cortiq_engine::lookup::release_tables(&ctx.model);
         drop(ctx);
     }));
 }
@@ -388,7 +314,7 @@ pub type CortiqTokenCb = Option<extern "C" fn(token: *const c_char, user: *mut c
 enum GenInput {
     Chat(String),
     Raw(String),
-    History(Vec<(String, String)>),
+    History(agent::Talk),
 }
 
 fn run_generate(
@@ -422,43 +348,33 @@ fn run_generate(
     run_generate_ids(handle, input, max_tokens, cb, user)
 }
 
-/// The routing step of a chat turn. `Some` is the record's text: the answer,
-/// nothing is generated. `None` lets the generation run on the same messages.
-/// A raw completion has no user turn to route on, and with a peer the layers
-/// are not here: `cortiq serve --peer` leaves routing off too.
-fn route_chat(ctx: &Ctx, input: &GenInput) -> Result<Option<String>, String> {
-    let turns: Vec<&str> = match input {
-        GenInput::Chat(prompt) => vec![prompt],
-        GenInput::Raw(_) => Vec::new(),
-        GenInput::History(history) => history
-            .iter()
-            .rev()
-            .filter(|(role, _)| role == "user")
-            .map(|(_, text)| text.as_str())
-            .take(lookup::MEMORY_TURNS)
-            .collect(),
+/// Who answers this turn. `None` for a file that does not route, a raw prompt
+/// without a single user turn, and with a peer: the layers are not here, and
+/// `cortiq serve --peer` leaves routing off too.
+fn route(ctx: &Ctx, input: &GenInput) -> Result<Option<agent::Decided>, String> {
+    park(&ctx.last_route, "{}".to_string());
+    let Some(router) = ctx.router.as_ref().filter(|_| !peer_configured()) else {
+        return Ok(None);
     };
-    let decided = match &ctx.router {
-        Some(router) if !turns.is_empty() && !peer_configured() => {
-            Some(router.decide(&ctx.model, &turns)?)
-        }
-        _ => None,
+    let request = match input {
+        GenInput::Raw(prompt) => agent::Request::of_prompt(prompt),
+        GenInput::Chat(prompt) => agent::Request::of_talk(&agent::Talk::of_user(prompt), &ctx.tokenizer),
+        GenInput::History(talk) => agent::Request::of_talk(talk, &ctx.tokenizer),
     };
-    let route = match &decided {
-        Some((d, outcome)) => {
-            let mut v = d.summary_json();
-            outcome.annotate(&mut v, LookupMode::Answer);
-            v.to_string()
-        }
-        None => "{}".to_string(),
+    let Some(request) = request else {
+        return Ok(None);
     };
-    if let Ok(mut g) = ctx.last_route.lock() {
-        *g = route;
+    let decided = router.decide(&ctx.model, &request)?;
+    let mut v = decided.route.summary_json();
+    decided.outcome.annotate(&mut v, LookupMode::Answer);
+    park(&ctx.last_route, v.to_string());
+    Ok(Some(decided))
+}
+
+fn park(slot: &Mutex<String>, json: String) {
+    if let Ok(mut g) = slot.lock() {
+        *g = json;
     }
-    Ok(match decided {
-        Some((_, LookupOutcome::Answer(a))) => Some(a.text),
-        _ => None,
-    })
 }
 
 /// The file's own memory, after the lookup records and before the model, as in
@@ -466,9 +382,9 @@ fn route_chat(ctx: &Ctx, input: &GenInput) -> Result<Option<String>, String> {
 /// through [`cortiq_memory`]. Only the message a person has just sent counts.
 fn recall(ctx: &Ctx, input: &GenInput) -> Result<Option<String>, String> {
     let message = match input {
-        GenInput::Chat(prompt) => prompt,
-        GenInput::History(history) => match history.last() {
-            Some((role, text)) if role == "user" => text,
+        GenInput::Chat(prompt) => prompt.as_str(),
+        GenInput::History(talk) => match talk.turns().last() {
+            Some(("user", text)) => *text,
             _ => return Ok(None),
         },
         GenInput::Raw(_) => return Ok(None),
@@ -485,9 +401,7 @@ fn recall(ctx: &Ctx, input: &GenInput) -> Result<Option<String>, String> {
         if let Some(table) = r.table {
             route["table"] = table;
         }
-        if let Ok(mut g) = ctx.last_route.lock() {
-            *g = route.to_string();
-        }
+        park(&ctx.last_route, route.to_string());
         r.text
     }))
 }
@@ -581,31 +495,38 @@ fn run_generate_ids(
             .store(false, std::sync::atomic::Ordering::Relaxed);
     }
     // An answer from a record or the memory runs no tools.
-    if let Ok(mut g) = ctx.last_tools.lock() {
-        *g = "{}".to_string();
-    }
-    let ready = route_chat(ctx, &input)
-        .map_err(|e| format!("lookup: {e}"))
-        .and_then(|answer| match answer {
-            Some(text) => Ok(Some(text)),
-            None => recall(ctx, &input).map_err(|e| format!("memory: {e}")),
-        });
-    match ready {
-        Ok(Some(answer)) => {
+    park(&ctx.last_tools, "{}".to_string());
+    park(&ctx.last_usage, "{}".to_string());
+    let ready = route(ctx, &input).map_err(|e| format!("router: {e}")).and_then(|mut decided| {
+        match decided.as_mut().map(|d| std::mem::replace(&mut d.outcome, LookupOutcome::NotLookup)) {
+            Some(LookupOutcome::Answer(a)) => Ok((decided, Some(a.text))),
+            _ => Ok((decided, recall(ctx, &input).map_err(|e| format!("memory: {e}"))?)),
+        }
+    });
+    let decided = match ready {
+        Ok((_, Some(answer))) => {
             if let (Some(f), Ok(c)) = (cb, CString::new(answer.replace('\0', " "))) {
                 f(c.as_ptr(), user);
             }
             // Nothing ran to honour a cancel that came during the decision.
             ctx.cancel
                 .store(false, std::sync::atomic::Ordering::Relaxed);
+            // Read as `cortiq serve` counts it: the question alone.
+            let asked = match &input {
+                GenInput::Chat(text) | GenInput::Raw(text) => ctx.tokenizer.encode(text).len(),
+                GenInput::History(talk) => {
+                    talk.turns().last().map_or(0, |(_, text)| ctx.tokenizer.encode(text).len())
+                }
+            };
+            park(&ctx.last_usage, usage_json(asked, 0, 0, "stop"));
             return 0;
         }
-        Ok(None) => {}
+        Ok((decided, None)) => decided,
         Err(e) => {
             set_error(&e);
             return -1;
         }
-    }
+    };
     let mut pipeline = match ctx.pipeline.lock() {
         Ok(g) => g,
         Err(_) => {
@@ -651,80 +572,37 @@ fn run_generate_ids(
         Ok(g) => *g,
         Err(_) => None,
     };
-    // What the router reads: the conversation, or the one turn of a raw prompt.
-    let request = match (&ctx.tasks, &input) {
-        (None, _) => None,
-        (_, GenInput::Raw(prompt)) => agent::Request::of_prompt(prompt),
-        (_, GenInput::Chat(prompt)) => Some(agent::Request {
-            system: None,
-            user: prompt.clone(),
-            frame: router::chat_frame(&pipeline.tokenizer),
-        }),
-        (_, GenInput::History(history)) => {
-            agent::Request::of_history(history, router::chat_frame(&pipeline.tokenizer))
-        }
-    };
     let tools_on = ctx
         .builtin_tools
         .load(std::sync::atomic::Ordering::Relaxed);
-    // The prompt as text: the built-in tools read the turns in it.
-    let mut rendered: Option<String> = None;
-    // Some templates (LFM2.5 2.6B) write the `<think>` themselves, so the
-    // reply starts inside the block and only its end is in the text. The app
-    // printed such thinking as the answer until the end came; the opening tag
-    // goes out in front of the first piece instead.
-    let chat = |tokenizer: &cortiq_engine::tokenizer::Tokenizer,
-                history: &[(String, String)],
-                rendered: &mut Option<String>| {
-        let switch = tokenizer.chat_template.as_deref().is_none_or(has_thinking_switch);
-        let asked = thinking.filter(|_| switch);
-        let text = tokenizer.render_chat_opts(history, asked);
-        let opens = text.as_deref().is_some_and(opens_thinking);
-        // Asked not to think, a block that is still open is closed empty, as
-        // templates with a switch write it.
-        let closed = opens && thinking == Some(false);
-        opened.store(opens && !closed, std::sync::atomic::Ordering::Relaxed);
-        let mut ids = tokenizer.apply_chat_template_opts(history, asked);
-        if closed {
-            ids.extend(tokenizer.encode(CLOSED_THINKING));
-        }
-        if tools_on {
-            *rendered = text.map(|t| if closed { t + CLOSED_THINKING } else { t });
-        }
-        ids
-    };
-    let ids = match input {
-        GenInput::Chat(prompt) => {
-            let history = vec![("user".to_string(), prompt)];
-            chat(&pipeline.tokenizer, &history, &mut rendered)
-        }
-        GenInput::Raw(prompt) => {
-            let ids = pipeline
-                .tokenizer
-                .with_bos(pipeline.tokenizer.encode(&prompt));
-            rendered = tools_on.then_some(prompt);
-            ids
-        }
-        GenInput::History(mut history) => {
-            // `sampling.history_turns`: the network sees only the last turns,
-            // the router above has seen them all.
-            let provenance = ctx.model.header.provenance.as_ref();
-            if let Some(n) = cortiq_engine::sampler::file_history_turns(provenance) {
-                let roles: Vec<&str> = history.iter().map(|m| m.0.as_str()).collect();
-                let start = cortiq_engine::sampler::last_turns_start(roles.into_iter(), n);
-                let mut i = 0;
-                history.retain(|m| {
-                    let keep = i >= start || m.0 == "system";
-                    i += 1;
-                    keep
-                });
+    let mut guard = None;
+    let Prompt { ids, text: rendered, opens } = match input {
+        GenInput::Raw(prompt) => Prompt {
+            ids: ctx.tokenizer.with_bos(ctx.tokenizer.encode(&prompt)),
+            text: Some(prompt),
+            opens: false,
+        },
+        GenInput::Chat(prompt) => match render(ctx, agent::Talk::of_user(&prompt), thinking) {
+            Ok(p) => p,
+            Err(e) => {
+                set_error(&e);
+                return -1;
             }
-            chat(&pipeline.tokenizer, &history, &mut rendered)
+        },
+        GenInput::History(talk) => {
+            guard = agent::callable(talk.tools.as_deref(), tools_on);
+            match render(ctx, talk, thinking) {
+                Ok(p) => p,
+                Err(e) => {
+                    set_error(&e);
+                    return -1;
+                }
+            }
         }
     };
-    if let Ok(mut g) = ctx.last_tools.lock() {
-        *g = "{}".to_string();
-    }
+    // Only the built-in tools read the turns in the prompt's text.
+    let rendered = rendered.filter(|_| tools_on);
+    opened.store(opens, std::sync::atomic::Ordering::Relaxed);
     // A configured peer routes the whole generation through the layer
     // split. Same ids, same callback, same result shape — the caller
     // cannot tell except by the speed and the model it can now run.
@@ -737,36 +615,38 @@ fn run_generate_ids(
             }
         };
     }
-    // The router's pick: a task answers on its own lane, the core here, from
-    // the layers the router has already run.
-    let mut task = None;
-    if let (Some(tasks), Some(request)) = (&ctx.tasks, &request) {
-        let (decision, prefix) = tasks.decide(&ctx.model, request);
-        if let Some(p) = &prefix {
-            pipeline.adopt_probe_prefix(p, &ids);
+    // A record, a task or the core has been picked: a task answers on its own
+    // lane, the core here, both from the layers the router has already run.
+    // The reply calls only the functions of the request.
+    let guard = guard.unwrap_or_default();
+    let (task, prefix) = decided.map_or((None, None), |d| (d.task, d.prefix));
+    let run = |p: &mut Pipeline| {
+        if let Some(read) = &prefix {
+            p.adopt_probe_prefix(read, &ids);
         }
-        if let Ok(mut g) = ctx.last_route.lock() {
-            *g = decision.summary_json().to_string();
-        }
-        task = decision.skill().map(|id| id.to_string());
-    }
-    let answer = match (&task, &ctx.tasks) {
-        (Some(id), Some(tasks)) => {
-            let sampler = pipeline.sampler_config.clone();
-            tasks.on_lane(&ctx.model, id, &sampler, |lane| {
-                lane.generate_from_ids(&ids, max_tokens as usize, None, on_token())
-                    .map_err(|e| e.to_string())
-            })
-        }
-        _ => pipeline
-            .generate_from_ids(&ids, max_tokens as usize, None, on_token())
-            .map_err(|e| e.to_string()),
+        p.set_call_guard(&guard);
+        // A path that does not count its prompt rows reads them all.
+        p.last_prefill_tokens = usize::MAX;
+        let out = p.generate_from_ids(&ids, max_tokens as usize, None, on_token());
+        p.set_call_guard(&[]);
+        out.map(|r| (p.last_prefill_tokens.min(r.prompt_tokens), r)).map_err(|e| e.to_string())
     };
-    let answered = answer.and_then(|res| {
+    let answer = match (&task, &ctx.router) {
+        (Some(id), Some(router)) => {
+            let sampler = pipeline.sampler_config.clone();
+            router.on_lane(&ctx.model, id, &sampler, run)
+        }
+        _ => run(&mut pipeline),
+    };
+    let answered = answer.and_then(|(read, res)| {
+        let cached = res.prompt_tokens - read;
         let Some(prompt) = rendered else {
+            park(&ctx.last_usage, usage_json(res.prompt_tokens, cached, res.tokens_generated, &res.finish_reason));
             return Ok(res.tokens_generated);
         };
         // As `cortiq serve` does it: the core goes on from the tool turns.
+        let mut finish = res.finish_reason;
+        pipeline.set_call_guard(&guard);
         let (text, more, done) = agent::rounds(
             prompt,
             res.text,
@@ -776,19 +656,147 @@ fn run_generate_ids(
                 let ids = pipeline.tokenizer.with_bos(pipeline.tokenizer.encode(next));
                 pipeline
                     .generate_from_ids(&ids, max_tokens as usize, None, on_token())
-                    .map(|r| (r.text, r.tokens_generated))
+                    .map(|r| {
+                        finish = r.finish_reason;
+                        (r.text, r.tokens_generated)
+                    })
                     .map_err(|e| e.to_string())
             },
         )?;
-        if let Ok(mut g) = ctx.last_tools.lock() {
-            *g = done.json(&text);
-        }
-        Ok(res.tokens_generated + more)
+        pipeline.set_call_guard(&[]);
+        park(&ctx.last_tools, done.json(&text));
+        let made = res.tokens_generated + more;
+        park(&ctx.last_usage, usage_json(res.prompt_tokens, cached, made, &finish));
+        Ok(made)
     });
     match answered {
         Ok(n) => n as i32,
         Err(e) => {
             set_error(&format!("generate: {e}"));
+            -1
+        }
+    }
+}
+
+struct Prompt {
+    ids: Vec<u32>,
+    text: Option<String>,
+    /// The reply starts inside a reasoning block the template opened.
+    opens: bool,
+}
+
+/// The conversation as the file's own template writes it, functions included.
+///
+/// Some templates (LFM2.5 2.6B) write the `<think>` themselves, so the reply
+/// starts inside the block and only its end is in the text. The app printed
+/// such thinking as the answer until the end came; `opens` has the opening tag
+/// go out in front of the first piece instead.
+fn render(ctx: &Ctx, mut talk: agent::Talk, thinking: Option<bool>) -> Result<Prompt, String> {
+    if let Some(router) = &ctx.router {
+        router.network_turns(&mut talk);
+    }
+    // `sampling.history_turns`: the network sees only the last turns, the
+    // router has seen them all.
+    if let Some(n) = cortiq_engine::sampler::file_history_turns(ctx.model.header.provenance.as_ref()) {
+        let start = {
+            let roles: Vec<&str> = talk.turns().into_iter().map(|t| t.0).collect();
+            cortiq_engine::sampler::last_turns_start(roles.into_iter(), n)
+        };
+        let mut i = 0;
+        talk.messages.retain(|m| {
+            let keep = i >= start || m["role"] == "system";
+            i += 1;
+            keep
+        });
+    }
+    let tokenizer = &ctx.tokenizer;
+    let switch = tokenizer.chat_template.as_deref().is_none_or(has_thinking_switch);
+    let asked = thinking.filter(|_| switch);
+    let (text, mut ids) = match talk.plain() {
+        Some(history) => {
+            (tokenizer.render_chat_opts(&history, asked), tokenizer.apply_chat_template_opts(&history, asked))
+        }
+        // A failed render is an error here: the fallback has no place for the
+        // functions, and the model would answer as if none were offered.
+        None => {
+            let tools = talk.tools.as_deref();
+            let ids = tokenizer
+                .try_apply_chat_template_json(&talk.messages, tools, asked)
+                .map_err(|e| format!("the model's chat template cannot render this request: {e}"))?;
+            (tokenizer.render_chat_json(&talk.messages, tools, asked), ids)
+        }
+    };
+    let opens = text.as_deref().is_some_and(opens_thinking);
+    // Asked not to think, a block that is still open is closed empty, as
+    // templates with a switch write it.
+    let closed = opens && thinking == Some(false);
+    if closed {
+        ids.extend(tokenizer.encode(CLOSED_THINKING));
+    }
+    let text = text.map(|t| if closed { t + CLOSED_THINKING } else { t });
+    Ok(Prompt { ids, text, opens: opens && !closed })
+}
+
+fn usage_json(prompt: usize, cached: usize, completion: usize, finish: &str) -> String {
+    // The API's word for a reply cut at its limit.
+    let finish = if finish == "max_tokens" { "length" } else { finish };
+    serde_json::json!({
+        "prompt_tokens": prompt,
+        "cached_tokens": cached,
+        "completion_tokens": completion,
+        "finish_reason": finish,
+    })
+    .to_string()
+}
+
+/// The counts of the last generate on this handle, as JSON: `prompt_tokens`,
+/// `cached_tokens` (of them, not read again), `completion_tokens` and
+/// `finish_reason` (`stop`, `length`, `loop`, `cancelled`). `{}` before the
+/// first one and over a peer. Valid until the next JSON getter on this thread.
+#[unsafe(no_mangle)]
+pub extern "C" fn cortiq_last_usage(handle: *mut c_void) -> *const c_char {
+    if handle.is_null() {
+        return set_last_json("{}");
+    }
+    let ctx = unsafe { &*(handle as *const Ctx) };
+    match ctx.last_usage.lock() {
+        Ok(g) => set_last_json(&g),
+        Err(_) => set_last_json("{}"),
+    }
+}
+
+/// The positions a conversation on this handle may take, prompt and answer
+/// together: past them the oldest are forgotten. 0 for NULL.
+#[unsafe(no_mangle)]
+pub extern "C" fn cortiq_context_length(handle: *mut c_void) -> i32 {
+    if handle.is_null() {
+        return 0;
+    }
+    let ctx = unsafe { &*(handle as *const Ctx) };
+    ctx.context.min(i32::MAX as usize) as i32
+}
+
+/// How many tokens `messages_json` of [`cortiq_chat_messages`] takes, as the
+/// file's template writes it. Generates nothing. −1 on an error
+/// (`cortiq_last_error`).
+#[unsafe(no_mangle)]
+pub extern "C" fn cortiq_count_tokens(handle: *mut c_void, messages_json: *const c_char) -> i32 {
+    let counted = catch_unwind(AssertUnwindSafe(|| -> Result<usize, String> {
+        if handle.is_null() || messages_json.is_null() {
+            return Err("handle or messages is NULL".into());
+        }
+        let json = unsafe { CStr::from_ptr(messages_json) }
+            .to_str()
+            .map_err(|_| "messages is not valid UTF-8")?;
+        let ctx = unsafe { &*(handle as *const Ctx) };
+        let thinking = ctx.enable_thinking.lock().map(|g| *g).unwrap_or(None);
+        Ok(render(ctx, agent::Talk::parse(json)?, thinking)?.ids.len())
+    }))
+    .unwrap_or_else(|_| Err("panic during count".into()));
+    match counted {
+        Ok(n) => n as i32,
+        Err(e) => {
+            set_error(&e);
             -1
         }
     }
@@ -817,8 +825,10 @@ pub extern "C" fn cortiq_last_tools(handle: *mut c_void) -> *const c_char {
 /// pinned to 0), enable_thinking (false makes reasoning models —
 /// Qwen3/3.5 — answer directly with no `<think>` block; true re-enables it;
 /// absent/null keeps the current value), builtin_tools (true = the runtime
-/// answers the model's `calc` and `table` calls and lets it go on). Applies to every subsequent generate
-/// on this handle. Returns 0, or −1 (`cortiq_last_error`).
+/// answers the model's `calc` and `table` calls and lets it go on),
+/// presence_penalty, reset (true = the file's own sampling first, then the
+/// other keys: nothing stays of the last request). Applies to every subsequent
+/// generate on this handle. Returns 0, or −1 (`cortiq_last_error`).
 #[unsafe(no_mangle)]
 pub extern "C" fn cortiq_set_options(handle: *mut c_void, options_json: *const c_char) -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
@@ -847,6 +857,9 @@ pub extern "C" fn cortiq_set_options(handle: *mut c_void, options_json: *const c
             // back to the template default, reload the handle.
             enable_thinking: Option<Option<bool>>,
             builtin_tools: Option<bool>,
+            presence_penalty: Option<f32>,
+            // Start from the file's own values, not from the last request's.
+            reset: Option<bool>,
         }
         let opts: Opts = match serde_json::from_str(json) {
             Ok(o) => o,
@@ -863,7 +876,10 @@ pub extern "C" fn cortiq_set_options(handle: *mut c_void, options_json: *const c
                 return -1;
             }
         };
-        let mut next = pipeline.sampler_config.clone();
+        let mut next = match opts.reset {
+            Some(true) => SamplerConfig::from_provenance(ctx.model.header.provenance.as_ref()),
+            _ => pipeline.sampler_config.clone(),
+        };
         if let Some(v) = opts.temperature {
             if !v.is_finite() || v < 0.0 {
                 set_error("temperature must be finite and >= 0");
@@ -877,6 +893,13 @@ pub extern "C" fn cortiq_set_options(handle: *mut c_void, options_json: *const c
                 return -1;
             }
             next.top_p = v;
+        }
+        if let Some(v) = opts.presence_penalty {
+            if !v.is_finite() || !(-2.0..=2.0).contains(&v) {
+                set_error("presence_penalty must be finite and between -2 and 2");
+                return -1;
+            }
+            next.presence_penalty = v;
         }
         if let Some(v) = opts.top_k {
             next.top_k = v;
@@ -923,8 +946,11 @@ pub extern "C" fn cortiq_set_options(handle: *mut c_void, options_json: *const c
 /// Multi-turn chat: `messages_json` is `[{"role": "...", "content":
 /// "..."}, ...]` rendered through the file's own chat template — the
 /// canonical way to carry a conversation (roles the template knows:
-/// typically system / user / assistant). Same streaming/return contract
-/// as `cortiq_chat`.
+/// typically system / user / assistant). A message keeps its other fields for
+/// the template (`tool_calls`, `reasoning_content`, `name`). The mobile runtime
+/// also takes `{"messages": [...], "tools": [...]}`: the template offers the
+/// functions, the router reads them, and an Embryo reply calls only these.
+/// Same streaming/return contract as `cortiq_chat`.
 #[unsafe(no_mangle)]
 pub extern "C" fn cortiq_chat_messages(
     handle: *mut c_void,
@@ -945,25 +971,14 @@ pub extern "C" fn cortiq_chat_messages(
                 return -1;
             }
         };
-        #[derive(serde::Deserialize)]
-        struct Msg {
-            role: String,
-            content: String,
-        }
-        let msgs: Vec<Msg> = match serde_json::from_str(json) {
-            Ok(m) => m,
+        let talk = match agent::Talk::parse(json) {
+            Ok(t) => t,
             Err(e) => {
-                set_error(&format!("messages: {e}"));
+                set_error(&e);
                 return -1;
             }
         };
-        if msgs.is_empty() {
-            set_error("messages is empty");
-            return -1;
-        }
-        let history: Vec<(String, String)> =
-            msgs.into_iter().map(|m| (m.role, m.content)).collect();
-        run_generate_ids(handle, GenInput::History(history), max_tokens, cb, user)
+        run_generate_ids(handle, GenInput::History(talk), max_tokens, cb, user)
     }))
     .unwrap_or_else(|_| {
         set_error("panic during generate");

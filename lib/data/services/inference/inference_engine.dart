@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../../models/chat.dart';
 import '../../models/local_model.dart';
 import '../../models/model_memory.dart';
@@ -13,6 +15,9 @@ class GenerationRequest {
     this.disableThinking = false,
     this.raw = false,
     this.builtinTools = false,
+    this.conversation,
+    this.tools,
+    this.sampling = const {},
   });
 
   final List<ChatMessage> messages;
@@ -35,6 +40,19 @@ class GenerationRequest {
   /// The runtime answers the model's `calc` and `table` calls itself and the
   /// model goes on from the result.
   final bool builtinTools;
+
+  /// [messages] in the shape of Chat Completions, with what [ChatMessage] has
+  /// no place for: `tool_calls`, `tool_call_id`, `reasoning_content`. Sent
+  /// instead of them; the model's own chat template writes it.
+  final List<Map<String, dynamic>>? conversation;
+
+  /// The functions of an API client, as it declares them. The template offers
+  /// them, the router reads them, and an Embryo reply calls only these.
+  final List<Map<String, dynamic>>? tools;
+
+  /// More sampler values of `cortiq_set_options`: `top_k`, `min_p`, `seed`,
+  /// `repetition_penalty`, `presence_penalty`. What is absent is the file's.
+  final Map<String, num> sampling;
 }
 
 /// A streamed generation event. [delta] carries new text; the last event
@@ -188,6 +206,25 @@ abstract class InferenceEngine {
   /// Streams generated text. Implementations must emit a final event with
   /// done=true and stats filled in (also after cancellation).
   Stream<GenerationEvent> generate(GenerationRequest request);
+
+  /// The positions a conversation with the loaded model may take, 0 when not
+  /// known. The engine keeps 32768 at most, whatever the file allows, except
+  /// for a Turbo file.
+  int get contextLength {
+    final meta = loadedModel?.meta;
+    if (meta == null) return 0;
+    return meta.fixedRows > 0
+        ? meta.contextLength
+        : math.min(meta.contextLength, 32768);
+  }
+
+  /// How many tokens the prompt of [request] takes.
+  Future<int> countTokens(GenerationRequest request) async =>
+      estimatePromptTokens(request);
+
+  /// Four characters a token, where nothing better is known.
+  static int estimatePromptTokens(GenerationRequest request) => request.messages
+      .fold(0, (sum, m) => sum + math.max(1, m.content.length ~/ 4));
 
   /// Cooperatively stops the current generation.
   void cancel();

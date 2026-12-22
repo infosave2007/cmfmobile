@@ -48,9 +48,13 @@ class GenerationStats {
     this.firstTokenMs,
     this.route,
     this.tools,
+    this.cachedTokens = 0,
   });
 
   final int promptTokens;
+
+  /// Of [promptTokens]: known from the turn before, not read again.
+  final int cachedTokens;
   final int completionTokens;
   final double tokensPerSecond;
   final int latencyMs;

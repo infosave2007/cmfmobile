@@ -124,6 +124,18 @@ class ResponsesRequest {
         'tool_choice': ?choice,
         'cortiq': ?body['cortiq'],
         'builtin_tools': ?body['builtin_tools'],
+        'enable_thinking': ?body['enable_thinking'],
+        'chat_template_kwargs': ?body['chat_template_kwargs'],
+        if (body['reasoning'] case {'effort': final String effort})
+          'reasoning_effort': effort,
+        for (final key in const [
+          'top_k',
+          'min_p',
+          'repetition_penalty',
+          'presence_penalty',
+          'seed',
+        ])
+          key: ?body[key],
       },
       history: history,
       hadInstructions: (instructions ?? '').trim().isNotEmpty,
@@ -159,7 +171,7 @@ class ResponsesRequest {
     String status, {
     required String model,
     List<Map<String, dynamic>> output = const [],
-    ({int input, int output, int reasoning})? usage,
+    ({int input, int cached, int output, int reasoning})? usage,
     ({String code, String message})? error,
     Map<String, dynamic> extra = const {},
   }) {
@@ -200,7 +212,7 @@ class ResponsesRequest {
           ? null
           : {
               'input_tokens': usage.input,
-              'input_tokens_details': {'cached_tokens': 0},
+              'input_tokens_details': {'cached_tokens': usage.cached},
               'output_tokens': usage.output,
               'output_tokens_details': {'reasoning_tokens': usage.reasoning},
               'total_tokens': usage.input + usage.output,
@@ -546,6 +558,18 @@ String _outputText(Object? output) => switch (output) {
         .join('\n'),
   _ => jsonEncode(output),
 };
+
+/// `response_format` of Chat Completions, asked for in the same way as
+/// `text.format`; [messages] that are not a list of objects come back as they
+/// are, for the check that follows.
+Object? withResponseFormat(Object? format, Object? messages) {
+  if (format == null || messages is! List || messages.isEmpty) return messages;
+  if (messages.any((m) => m is! Map<String, dynamic>)) return messages;
+  final schema = format is Map ? format['json_schema'] : null;
+  return _withTextFormat({
+    'format': schema is Map ? {...schema, 'type': 'json_schema'} : format,
+  }, messages.cast<Map<String, dynamic>>());
+}
 
 /// `text.format`: JSON is asked for in the system turn.
 List<Map<String, dynamic>> _withTextFormat(

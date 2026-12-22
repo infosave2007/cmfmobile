@@ -69,28 +69,4 @@ void main() {
     );
     expect(replyAnswer(_table), _table, reason: 'nothing but a call');
   });
-
-  test('the system turn is the text the model was trained on', () {
-    // The first BFCL case of the Embryo-340M Space.
-    final turn = toolSystemTurn([
-      {
-        'name': 'play_song',
-        'description': 'Plays the specified song by the given artist.',
-        'parameters': {
-          'type': 'dict',
-          'required': ['artist_name', 'song_name'],
-        },
-      },
-    ]);
-    expect(
-      turn,
-      'You have access to the following tools. To call a tool, reply with a JSON object inside <tool_call></tool_call> tags: {"name": <tool name>, "arguments": <arguments object>}.\n'
-      "If none of the provided tools can solve the user's request, reply directly in plain text without calling a tool.\n"
-      '<tools>\n'
-      '{"name": "play_song", "description": "Plays the specified song by the given artist.", "parameters": {"type": "dict", "required": ["artist_name", "song_name"]}}\n'
-      '</tools>',
-    );
-    expect(toolSystemTurn(const [], system: 'Be brief.'),
-        startsWith('Be brief.\n\nYou have access'));
-  });
 }
